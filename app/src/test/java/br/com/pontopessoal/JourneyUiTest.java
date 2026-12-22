@@ -3,6 +3,32 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class JourneyUiTest {
+    @Test public void snackbarGenderAndTime() {
+        assertEquals("Entrada registrada às 08:30",JourneyUi.punchMessage(0,510));
+        assertEquals("Saída para almoço registrada às 12:00",JourneyUi.punchMessage(1,720));
+        assertEquals("Retorno do almoço registrado às 13:30",JourneyUi.punchMessage(2,810));
+        assertEquals("Saída registrada às 18:00",JourneyUi.punchMessage(3,1080));
+    }
+    @Test public void historyPluralization() {
+        assertEquals("0 completos · 0 pendentes",JourneyUi.historyDayCounts(0,0));
+        assertEquals("1 completo · 1 pendente",JourneyUi.historyDayCounts(1,1));
+        assertEquals("2 completos · 1 pendente",JourneyUi.historyDayCounts(2,1));
+    }
+    @Test public void earlyReturnMessageUsesProposedTime() {
+        assertEquals("Retorno previsto: 18:42\nTempo restante do intervalo: 01h 29m\n\nDeseja registrar mesmo assim?",
+                JourneyUi.warningMessage(JourneyUi.EARLY_RETURN,new int[]{1032,1032,1033,-1},90,480));
+        assertTrue(JourneyUi.warningMessage(JourneyUi.EARLY_RETURN,new int[]{1200,1400,1405,-1},90,480).contains("00:50 (+1 dia)"));
+    }
+    @Test public void shortDayMessageUsesActualWorkedAndTarget() {
+        String msg=JourneyUi.warningMessage(JourneyUi.SHORT_DAY,new int[]{510,540,630,700},90,480);
+        assertTrue(msg.contains("Horas trabalhadas: 01h 40m"));
+        assertTrue(msg.contains("Meta diária: 08h 00m"));
+        assertTrue(msg.contains("Horas restantes para a meta: 06h 20m"));
+        assertTrue(msg.endsWith("Deseja registrar mesmo assim?"));
+        String zero=JourneyUi.warningMessage(JourneyUi.SHORT_DAY,new int[]{510,510,510,510},90,0);
+        assertTrue(zero.contains("Horas restantes para a meta: 00h 00m"));
+        assertTrue(zero.contains("duração zero"));
+    }
     @Test public void timelineFirstMissingSlot() {
         assertEquals(0, JourneyUi.nextSlot(new int[]{-1,-1,-1,-1}));
         assertEquals(2, JourneyUi.nextSlot(new int[]{510,780,-1,-1}));

@@ -14,7 +14,20 @@ public class HoursTest {
     @Test public void atraso(){assertEquals(1095,Hours.expectedExit(new int[]{525,720,810,-1},480));}
     @Test public void almocoProlongado(){assertEquals(1100,Hours.expectedExit(new int[]{510,720,830,-1},480));}
     @Test public void saidaAntecipada(){assertEquals(-15,Hours.worked(new int[]{510,720,810,1065})-480);}
-    @Test public void madrugada(){assertEquals(-1,Hours.expectedExit(new int[]{1200,1260,1320,-1},480));}
+    @Test public void madrugada(){assertEquals(1740,Hours.expectedExit(new int[]{1200,1260,1320,-1},480));}
+    @Test public void projecaoMeiaNoiteEFormatacao(){
+        assertEquals(1440,Hours.expectedExit(new int[]{900,960,1020,-1},480));
+        assertEquals("00:00 (+1 dia)",Hours.projectedClock(1440));
+        assertEquals("01:12 (+1 dia)",Hours.projectedClock(1512));
+        assertEquals("18:00",Hours.projectedClock(1080));
+        assertEquals("--:--",Hours.projectedClock(Hours.EMPTY));
+    }
+    @Test public void previsaoNaoPermiteGravarVirada(){
+        assertEquals(1512,Hours.expectedExit(new int[]{1032,1032,1032,-1},480));
+        assertFalse(Hours.valid(new int[]{1032,1032,1032,1512}));
+        assertFalse(Hours.valid(new int[]{1032,1032,1032,72}));
+        assertEquals(Hours.EMPTY,Hours.expectedExit(new int[]{510,720,-1,-1},480));
+    }
     @Test public void almocoFlexivel(){assertEquals(827,Hours.expectedReturn(new int[]{510,737,-1,-1},90));}
     @Test public void semSaidaAlmoco(){assertEquals(-1,Hours.expectedReturn(new int[]{510,-1,-1,-1},90));}
     @Test public void intervaloAtivo(){assertTrue(Hours.lunchActive(new int[]{510,780,-1,-1}));assertFalse(Hours.lunchActive(new int[]{510,780,870,-1}));}

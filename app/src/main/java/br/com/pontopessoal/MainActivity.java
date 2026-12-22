@@ -689,7 +689,8 @@ public class MainActivity extends Activity {
         gap(bankCard, 8);
         int bank = balance(null);
         add(bankCard, metric(Hours.balance(bank), 20, balanceColor(bank)));
-        add(bankCard, label("Saldo dos dias completos", 12, muted, false));
+        add(bankCard, label("Saldo acumulado total", 12, muted, false));
+        add(bankCard, label("Apenas jornadas completas", 12, muted, false));
         if (total >= 0) {
             gap(bankCard, 8);
             add(bankCard, label("Saldo do dia", 12, muted, false));
@@ -699,7 +700,11 @@ public class MainActivity extends Activity {
             if (out >= 0) {
                 gap(bankCard, 8);
                 add(bankCard, label("Saída prevista", 12, muted, false));
-                add(bankCard, metric(Hours.clock(out), 20, accent));
+                add(bankCard, metric(Hours.clock(out % 1440), 20, accent));
+                if (out >= 1440) {
+                    add(bankCard, label("+" + Hours.count(out / 1440, "dia", "dias"), 12, badgePendingFg, true));
+                    add(bankCard, label("Previsão apenas. Batidas após meia-noite não são suportadas.", 12, muted, false));
+                }
             }
         }
         bento(stats, bankCard);
@@ -744,7 +749,7 @@ public class MainActivity extends Activity {
             if (!store.save(targetDate, updated)) { toast("Não foi possível salvar."); return; }
             if (primaryPunchButton != null) primaryPunchButton.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
             primaryLockUntil = SystemClock.elapsedRealtime() + PRIMARY_DEBOUNCE_MS;
-            snackbarText = Hours.LABELS[slot] + " registrada às " + Hours.clock(minutes);
+            snackbarText = JourneyUi.punchMessage(slot, minutes);
             snackbarUntil = SystemClock.elapsedRealtime() + SNACKBAR_DURATION_MS;
             snackbarUndo = () -> {
                 if (!Arrays.equals(updated, store.read(targetDate))) {
@@ -764,18 +769,18 @@ public class MainActivity extends Activity {
     }
 
     private void confirmAtypical(int[] before, int[] after, int slot, LocalDate targetDate, Runnable accept) {
-        int warning = JourneyUi.warning(before, after, slot, store.lunchDuration(), store.dayTarget(targetDate));
+        int interval = store.lunchDuration();
+        int target = store.dayTarget(targetDate);
+        int warning = JourneyUi.warning(before, after, slot, interval, target);
         if (warning == JourneyUi.NONE) { accept.run(); return; }
         if (punchConfirmationOpen) return;
-        String message = warning == JourneyUi.EARLY_RETURN
-                ? "O retorno está pelo menos 15 minutos antes do intervalo previsto. Deseja registrar mesmo assim?"
-                : "A jornada registrada está abaixo de metade da meta diária ou tem duração zero. Deseja salvar mesmo assim?";
+        String message = JourneyUi.warningMessage(warning, after, interval, target);
         punchConfirmationOpen = true;
         AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
-                .setTitle("Confirmar registro")
+                .setTitle(warning == JourneyUi.EARLY_RETURN ? "Retorno antecipado" : "Jornada curta")
                 .setMessage(message)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Confirmar", (d, w) -> accept.run())
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_register, (d, w) -> accept.run())
                 .create();
         dialog.setOnDismissListener(d -> punchConfirmationOpen = false);
         dialog.show();
@@ -834,10 +839,10 @@ public class MainActivity extends Activity {
                 this, R.style.AppDialogTheme, listener,
                 initialMinutes / 60, initialMinutes % 60, true);
         dialog.setTitle(title);
-        dialog.setButton(DialogInterface.BUTTON_POSITIVE, "Salvar", dialog);
-        dialog.setButton(DialogInterface.BUTTON_NEGATIVE, "Cancelar", dialog);
+        dialog.setButton(DialogInterface.BUTTON_POSITIVE, getString(R.string.action_save), dialog);
+        dialog.setButton(DialogInterface.BUTTON_NEGATIVE, getString(R.string.action_cancel), dialog);
         if (allowDelete && onDelete != null) {
-            dialog.setButton(DialogInterface.BUTTON_NEUTRAL, "Excluir", (d, w) -> onDelete.run());
+            dialog.setButton(DialogInterface.BUTTON_NEUTRAL, getString(R.string.action_delete), (d, w) -> onDelete.run());
         }
         dialog.show();
         styleDialogButtons(dialog, allowDelete);
@@ -917,7 +922,7 @@ public class MainActivity extends Activity {
         add(b, label("Dias registrados", 12, muted, false));
         gap(b, 4);
         add(b, metric(String.valueOf(complete + pending), 20, fg));
-        add(b, label(complete + " completos · " + pending + " pendentes", 12, muted, false));
+        add(b, label(JourneyUi.historyDayCounts(complete, pending), 12, muted, false));
         bento(a, b);
 
         if (complete + pending == 0) {
@@ -1011,7 +1016,7 @@ public class MainActivity extends Activity {
             gap(menu, 8);
             category(menu, "Jornada de trabalho", "Meta diária, horários e almoço", R.drawable.ui_clock);
             category(menu, "Calendário de trabalho", "Maringá — PR · feriados e folgas", R.drawable.ui_calendar);
-            category(menu, "Lançamentos de folga", store.pendingLeaveLaunches().size() + " pendências · agendamentos e histórico", R.drawable.ui_clipboard);
+            category(menu, "Lançamentos de folga", leaveSummary().label(), R.drawable.ui_clipboard);
             category(menu, "Notificações", "Lembretes e permissões", R.drawable.ui_bell);
             category(menu, "Dados e privacidade", "Exportação e armazenamento local", R.drawable.ui_shield);
             category(menu, "Sobre o aplicativo", "Versão " + versionName(), R.drawable.ui_info);
@@ -1030,6 +1035,20 @@ public class MainActivity extends Activity {
             case "Lançamentos de folga":
                 LinearLayout leaves = card();
                 add(leaves, label("Configure a folga e confirme após registrar no sistema da empresa.",14,muted,false));
+                gap(leaves, 12);
+                LeavePolicy.Summary summary = leaveSummary();
+                add(leaves, label("Agendadas", 13, muted, false));
+                add(leaves, metric(String.valueOf(summary.scheduled), 24, fg));
+                gap(leaves, 8);
+                divider(leaves);
+                gap(leaves, 8);
+                add(leaves, label("A lançar (hoje ou em atraso)", 13, muted, false));
+                add(leaves, metric(String.valueOf(summary.due), 24, summary.due > 0 ? badgePendingFg : fg));
+                gap(leaves, 8);
+                divider(leaves);
+                gap(leaves, 8);
+                add(leaves, label("Lançadas", 13, muted, false));
+                add(leaves, metric(String.valueOf(summary.done), 24, success));
                 gap(leaves,8);
                 wide(leaves,"Cadastrar folga",true,this::pickHolidayOverride);
                 wide(leaves,"Consultar lançamentos",false,this::showLeaveLaunches);
@@ -1243,7 +1262,7 @@ public class MainActivity extends Activity {
         wide(section, "Consultar calendário " + year, false, () -> showHolidayCalendar(year));
         wide(section, "Consultar calendário " + (year+1), false, () -> showHolidayCalendar(year+1));
         wide(section, "Configurar folga ou expediente por data", false, this::pickHolidayOverride);
-        wide(section, "Lançamentos de folga (" + store.pendingLeaveLaunches().size() + " pendentes)", false, this::showLeaveLaunches);
+        wide(section, "Lançamentos de folga", false, () -> openSettings("Lançamentos de folga"));
         add(section, label("Escolha Folga com lançamento para receber aviso no dia seguinte, no horário de entrada. Confirme no aplicativo após lançar no sistema da empresa.", 13, muted, false));
         add(section, label("Carnaval, emendas, vésperas e 19/12 não são folgas automáticas. Confirme o calendário com sua empresa. O retorno de almoço continua disponível se houver intervalo realmente iniciado.", 13, muted, false));
     }
@@ -1334,6 +1353,10 @@ public class MainActivity extends Activity {
         if (due.size()>3) wide(leaveDueCard, "Ver todas as pendências", false, this::showLeaveLaunches);
     }
 
+    private LeavePolicy.Summary leaveSummary() {
+        return LeavePolicy.summary(store.leaveLaunchDates(), store.pendingLeaveLaunches(), LocalDate.now());
+    }
+
     private void showLeaveLaunches() {
         List<LocalDate> dates = new ArrayList<>(store.leaveLaunchDates());
         if (dates.isEmpty()) {
@@ -1348,7 +1371,7 @@ public class MainActivity extends Activity {
         String[] rows=new String[dates.size()];
         for (int i=0;i<dates.size();i++) {
             LocalDate d=dates.get(i);
-            String state=store.leaveLaunched(d) ? "Lançada" : LeavePolicy.dueDate(d).isAfter(today) ? "Agendada" : LeavePolicy.dueDate(d).isBefore(today) ? "Em atraso" : "Lançar hoje";
+            String state=LeavePolicy.stateLabel(LeavePolicy.state(d, store.leaveLaunched(d), today));
             rows[i]=d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy",PT_BR))+" • "+state
                     +"\nLançamento previsto: "+LeavePolicy.dueDate(d).format(DateTimeFormatter.ofPattern("dd/MM/yyyy",PT_BR));
         }

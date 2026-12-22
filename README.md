@@ -40,7 +40,11 @@ Em Ajustes > Calendário de trabalho, selecione uma data e "Folga com lançament
 
 Bento alinhado, progresso contrastante, timeline conectada, Ajustes por categorias, feedback tátil após batida salva. Modo dev oculto por sete toques na versão (Ajustes ou Sobre), com teste imediato ou em 30s de lançamento de folga pelo canal real e ID isolado. Veja [QA](docs/qa-v019.md).
 
-## CI/CD (v0.1.9)
+## Polimentos e correções (v0.1.10)
+
+Previsão de saída após meia-noite com indicação de dia adicional (somente previsão; batidas continuam no mesmo dia). Snackbar e histórico com concordância correta. Diálogos de retorno antecipado e jornada curta mostram tempo restante calculado pelo horário proposto, sem alterar limiares de confirmação. TimePicker mantém tema escuro, 24h e português, com Salvar/Cancelar/Excluir. Folgas separadas em agendadas, a lançar e lançadas; banco de horas explicita saldo total de jornadas completas. Veja [QA v0.1.10](docs/qa-v0110.md).
+
+## CI/CD (v0.1.10)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -69,7 +73,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.9, versionCode 10. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.9. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.9; git push origin v0.1.9).
+Versão atual 0.1.10, versionCode 11. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.10. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.10; git push origin v0.1.10).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 

@@ -65,8 +65,9 @@ public final class Hours {
 
     public static int expectedExit(int[] p, int target) {
         if (!valid(p) || target <= 0 || p[0] < 0 || p[1] < 0 || p[2] < 0) return EMPTY;
-        int exit = p[2] + Math.max(0, target - (p[1] - p[0]));
-        return exit < 1440 ? exit : EMPTY;
+        // Projection only: minutes since the start of the selected date may exceed 1440.
+        // Actual punch validation and storage remain restricted to the same day.
+        return p[2] + Math.max(0, target - (p[1] - p[0]));
     }
 
     public static boolean isWorkday(int daysMask, int dayOfWeekValue) {
@@ -99,6 +100,12 @@ public final class Hours {
 
     public static String clock(int n) {
         return n < 0 ? "--:--" : String.format(Locale.ROOT, "%02d:%02d", n / 60, n % 60);
+    }
+
+    public static String projectedClock(int minutes) {
+        if (minutes < 0) return clock(EMPTY);
+        int days = minutes / 1440;
+        return clock(minutes % 1440) + (days == 0 ? "" : " (+" + count(days, "dia", "dias") + ")");
     }
 
     public static String duration(int n) {

@@ -3,4 +3,8 @@
     <string name="national_holidays">Feriados nacionais</string>
     <string name="maringa_holidays">Feriados municipais de Maringá</string>
     <string name="dev_toggle">Ativar ferramentas de teste</string>
+    <string name="action_save">Salvar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Excluir</string>
+    <string name="action_register">Registrar</string>
 </resources>

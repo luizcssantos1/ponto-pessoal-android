@@ -28,6 +28,25 @@ public class LeavePolicyTest {
         assertNull(LeavePolicy.next(Collections.emptyList(),now,510,null));
         assertTrue(LeavePolicy.due(Collections.singleton(now.toLocalDate()),now.toLocalDate()).isEmpty());
     }
+    @Test public void separatesFutureDueOverdueAndCompleted() {
+        LocalDate today=LocalDate.of(2027,5,8);
+        assertEquals(LeavePolicy.State.SCHEDULED,LeavePolicy.state(today,false,today));
+        assertEquals(LeavePolicy.State.DUE_TODAY,LeavePolicy.state(today.minusDays(1),false,today));
+        assertEquals(LeavePolicy.State.OVERDUE,LeavePolicy.state(today.minusDays(2),false,today));
+        assertEquals(LeavePolicy.State.DONE,LeavePolicy.state(today.minusDays(3),true,today));
+    }
+    @Test public void summaryCountsDueNotFutureAndUsesCorrectPlural() {
+        LocalDate today=LocalDate.of(2027,5,8);
+        List<LocalDate> pending=Arrays.asList(today,today.minusDays(1),today.minusDays(2));
+        List<LocalDate> all=new ArrayList<>(pending);
+        all.add(today.minusDays(3));
+        LeavePolicy.Summary summary=LeavePolicy.summary(all,pending,today);
+        assertEquals(1,summary.scheduled);
+        assertEquals(2,summary.due);
+        assertEquals(1,summary.done);
+        assertEquals("1 agendada · 2 a lançar · 1 lançada",summary.label());
+        assertEquals("0 agendadas · 0 a lançar · 0 lançadas",LeavePolicy.summary(Collections.emptyList(),Collections.emptyList(),today).label());
+    }
     @Test public void yearBoundary() {
         assertEquals(LocalDate.of(2028,1,1),LeavePolicy.dueDate(LocalDate.of(2027,12,31)));
     }
