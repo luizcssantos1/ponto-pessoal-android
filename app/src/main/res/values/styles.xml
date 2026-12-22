@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorPrimary">@color/panel</item>
+        <item name="android:colorPrimaryDark">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/fg</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialogTheme</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialogTheme</item>
+    </style>
+
+    <style name="AppDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/panel</item>
+        <item name="android:colorPrimary">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/fg</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:timePickerStyle">@style/AppTimePicker</item>
+        <item name="android:datePickerStyle">@style/AppDatePicker</item>
+    </style>
+
+    <style name="AppTimePicker" parent="@android:style/Widget.Material.TimePicker">
+        <item name="android:headerBackground">@color/bg</item>
+        <item name="android:numbersBackgroundColor">@color/bg</item>
+        <item name="android:numbersSelectorColor">@color/accent_selector</item>
+        <item name="android:numbersTextColor">@color/fg</item>
+    </style>
+
+    <style name="AppDatePicker" parent="@android:style/Widget.Material.DatePicker">
+        <item name="android:headerBackground">@color/bg</item>
+    </style>
+</resources>
