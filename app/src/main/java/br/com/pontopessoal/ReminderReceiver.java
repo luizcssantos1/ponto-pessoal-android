@@ -7,7 +7,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     static final String CHANNEL="ponto_lembretes";
     static PendingIntent pending(Context c,int i,LocalDate d){Intent in=new Intent(c,ReminderReceiver.class).putExtra("slot",i);if(d!=null)in.putExtra("date",d.toString());return PendingIntent.getBroadcast(c,100+i,in,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     static void channel(Context c){NotificationManager n=c.getSystemService(NotificationManager.class);n.createNotificationChannel(new NotificationChannel(CHANNEL,"Lembretes de ponto",NotificationManager.IMPORTANCE_HIGH));}
-    static void scheduleAll(Context c){for(int i=0;i<4;i++)schedule(c,i);}
+    static void scheduleAll(Context c){for(int i=0;i<4;i++)schedule(c,i);LeaveReminder.schedule(c);}
     static void schedule(Context c,int i){Store s=new Store(c);AlarmManager a=c.getSystemService(AlarmManager.class);a.cancel(pending(c,i,null));if(!s.reminders()||i==1)return;ZonedDateTime now=ZonedDateTime.now();
         if(i==2){LocalDate d=now.toLocalDate();int[] p=s.read(d);int m=Hours.expectedReturn(p,s.lunchDuration());if(!Hours.lunchActive(p)||m<0)return;ZonedDateTime at=d.atTime(m/60,m%60).atZone(now.getZone());if(at.isAfter(now))setAlarm(a,pending(c,i,d),at.toInstant().toEpochMilli());return;}
         int m=s.schedule(i);for(int offset=0;offset<=366;offset++){LocalDate d=now.toLocalDate().plusDays(offset);if(!s.workday(d))continue;ZonedDateTime at=d.atTime(m/60,m%60).atZone(now.getZone());if(!at.isAfter(now)||s.read(d)[i]>=0)continue;PendingIntent pi=pending(c,i,d);long ms=at.toInstant().toEpochMilli();setAlarm(a,pi,ms);return;}}

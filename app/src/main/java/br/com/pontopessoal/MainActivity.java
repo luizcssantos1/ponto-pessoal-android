@@ -35,6 +35,8 @@ public class MainActivity extends Activity {
     private TextView clock, worked, lunchTimer, lunchCaption, workProgressCaption;
     private ProgressBar workProgress, lunchProgress;
     private TextView notifStatusBadge, alarmStatusBadge, devStatus;
+    private LinearLayout leaveDueCard;
+    private LocalDate lastLeaveUiDay;
     private boolean devUnlocked;
     private int versionTaps;
     private long lastVersionTap;
@@ -88,6 +90,7 @@ public class MainActivity extends Activity {
         public void run() {
             refreshClock();
             refreshDevStatus();
+            if (leaveDueCard != null && !LocalDate.now().equals(lastLeaveUiDay)) refreshLeaveDue();
             handler.postDelayed(this, 1000);
         }
     };
@@ -132,6 +135,7 @@ public class MainActivity extends Activity {
         super.onResume();
         ReminderReceiver.scheduleAll(this);
         refreshPermissionStatuses();
+        refreshLeaveDue();
         syncTransientUi();
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -495,6 +499,7 @@ public class MainActivity extends Activity {
         notifStatusBadge = null;
         alarmStatusBadge = null;
         devStatus = null;
+        leaveDueCard = null;
 
         LinearLayout root = vertical();
         root.setBackgroundColor(bg);
@@ -567,6 +572,11 @@ public class MainActivity extends Activity {
         int[] p = store.read(date);
         boolean hasAny = Hours.hasAny(p);
         int next = JourneyUi.nextSlot(p);
+        leaveDueCard = cardSurface();
+        LinearLayout.LayoutParams pendingLp = new LinearLayout.LayoutParams(-1, -2);
+        pendingLp.bottomMargin = dp(12);
+        body.addView(leaveDueCard, pendingLp);
+        refreshLeaveDue();
         LinearLayout header = card();
         LinearLayout bar = horizontal();
         bar.addView(iconButton(R.drawable.ui_left, "Dia anterior", () -> {
@@ -1118,6 +1128,8 @@ public class MainActivity extends Activity {
         wide(section, "Consultar calendário " + year, false, () -> showHolidayCalendar(year));
         wide(section, "Consultar calendário " + (year+1), false, () -> showHolidayCalendar(year+1));
         wide(section, "Configurar folga ou expediente por data", false, this::pickHolidayOverride);
+        wide(section, "Lançamentos de folga (" + store.pendingLeaveLaunches().size() + " pendentes)", false, this::showLeaveLaunches);
+        add(section, label("Escolha Folga com lançamento para receber aviso no dia seguinte, no horário de entrada. Confirme no aplicativo após lançar no sistema da empresa.", 13, muted, false));
         add(section, label("Carnaval, emendas, vésperas e 19/12 não são folgas automáticas. Confirme o calendário com sua empresa. O retorno de almoço continua disponível se houver intervalo realmente iniciado.", 13, muted, false));
     }
 
@@ -1167,17 +1179,88 @@ public class MainActivity extends Activity {
             styleDialogButtons(dialog,false);
             return;
         }
-        String[] modes={"Calendário automático","Folga (meta zero)","Expediente (meta diária)"};
-        final int[] selected={store.holidayOverride(date)};
+        String[] modes={"Calendário automático","Folga com lançamento no dia seguinte","Expediente (meta diária)","Folga sem lançamento"};
+        int current=store.holidayOverride(date);
+        final int[] selected={current==HolidayCalendar.OFF && !store.leaveRequiresLaunch(date) ? 3 : current};
         AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
                 .setTitle(date.format(dateFormat))
                 .setSingleChoiceItems(modes,selected[0],(d,w)->selected[0]=w)
                 .setNegativeButton("Cancelar",null)
                 .setPositiveButton("Salvar",(d,w)->{
-                    if (store.setHolidayOverride(date,selected[0])) {
+                    int mode = selected[0] == 3 ? HolidayCalendar.OFF : selected[0];
+                    if (store.setHolidayOverride(date,mode,selected[0] == 1)) {
+                        LeaveReminder.cancelNotice(this);
                         ReminderReceiver.scheduleAll(this);
                         toast("Calendário atualizado.");
+                        show();
                     } else toast("Não foi possível alterar a data.");
+                }).show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void refreshLeaveDue() {
+        if (leaveDueCard == null) return;
+        LocalDate today = LocalDate.now();
+        lastLeaveUiDay = today;
+        List<LocalDate> due = LeavePolicy.due(store.pendingLeaveLaunches(), today);
+        leaveDueCard.removeAllViews();
+        leaveDueCard.setVisibility(due.isEmpty() ? View.GONE : View.VISIBLE);
+        if (due.isEmpty()) return;
+        add(leaveDueCard, iconLabel("Lançar folga na empresa", R.drawable.ui_bell, badgePendingFg, 16));
+        gap(leaveDueCard, 8);
+        add(leaveDueCard, label(due.size() + (due.size() == 1 ? " folga pendente" : " folgas pendentes") + ". Registre no sistema oficial e confirme aqui.", 13, muted, false));
+        for (int i=0; i<Math.min(3,due.size()); i++) {
+            LocalDate d=due.get(i);
+            gap(leaveDueCard, 8);
+            add(leaveDueCard, label(d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", PT_BR))
+                    + (LeavePolicy.dueDate(d).isBefore(today) ? " · em atraso" : " · lançar hoje"), 14, fg, true));
+            wide(leaveDueCard, "Marcar como lançada", false, () -> confirmLeaveLaunch(d, true));
+        }
+        if (due.size()>3) wide(leaveDueCard, "Ver todas as pendências", false, this::showLeaveLaunches);
+    }
+
+    private void showLeaveLaunches() {
+        List<LocalDate> dates = new ArrayList<>(store.leaveLaunchDates());
+        if (dates.isEmpty()) {
+            AlertDialog dialog = new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                    .setTitle("Lançamentos de folga")
+                    .setMessage("Nenhuma folga com lançamento cadastrada. Configure uma data no calendário de trabalho.")
+                    .setPositiveButton("OK",null).show();
+            styleDialogButtons(dialog,false);
+            return;
+        }
+        LocalDate today=LocalDate.now();
+        String[] rows=new String[dates.size()];
+        for (int i=0;i<dates.size();i++) {
+            LocalDate d=dates.get(i);
+            String state=store.leaveLaunched(d) ? "Lançada" : LeavePolicy.dueDate(d).isAfter(today) ? "Agendada" : LeavePolicy.dueDate(d).isBefore(today) ? "Em atraso" : "Lançar hoje";
+            rows[i]=d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy",PT_BR))+" • "+state
+                    +"\nLançamento previsto: "+LeavePolicy.dueDate(d).format(DateTimeFormatter.ofPattern("dd/MM/yyyy",PT_BR));
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                .setTitle("Lançamentos de folga")
+                .setItems(rows,(d,w)->{
+                    LocalDate selected=dates.get(w);
+                    if (selected.isAfter(LocalDate.now())) { toast("A folga ainda não ocorreu."); return; }
+                    confirmLeaveLaunch(selected,!store.leaveLaunched(selected));
+                }).setNegativeButton("Fechar",null).show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void confirmLeaveLaunch(LocalDate d, boolean done) {
+        String dateText=d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy",PT_BR));
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                .setTitle(done?"Confirmar lançamento":"Reabrir pendência")
+                .setMessage(done?"Você já lançou a folga de "+dateText+" no sistema da empresa?":
+                        "Voltar a lembrar sobre a folga de "+dateText+"?")
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton(done?"Confirmar":"Reabrir",(a,w)->{
+                    if (store.setLeaveLaunched(d,done)) {
+                        LeaveReminder.cancelNotice(this);
+                        ReminderReceiver.scheduleAll(this);
+                        toast(done?"Folga marcada como lançada.":"Pendência reaberta.");
+                        show();
+                    } else toast("Não foi possível alterar o lançamento.");
                 }).show();
         styleDialogButtons(dialog,false);
     }

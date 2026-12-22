@@ -43,13 +43,50 @@ final class Store {
     boolean maringaHolidays() { return prefs.getBoolean("holidays_maringa", true); }
     int holidayOverride(LocalDate d) { return prefs.getInt("holiday_override_" + d, HolidayCalendar.AUTO); }
 
-    boolean setHolidayOverride(LocalDate d, int mode) {
+    boolean setHolidayOverride(LocalDate d, int mode, boolean requiresLaunch) {
         if (Hours.hasAny(read(d))) return false;
         if (mode < HolidayCalendar.AUTO || mode > HolidayCalendar.WORK) return false;
         SharedPreferences.Editor e = prefs.edit();
         if (mode == HolidayCalendar.AUTO) e.remove("holiday_override_" + d);
         else e.putInt("holiday_override_" + d, mode);
+        String key = "leave_launch_" + d;
+        if (mode == HolidayCalendar.OFF && requiresLaunch) {
+            if (!prefs.contains(key)) e.putBoolean(key, false);
+        } else {
+            e.remove(key);
+        }
         return e.commit();
+    }
+
+    boolean leaveRequiresLaunch(LocalDate d) {
+        return holidayOverride(d) == HolidayCalendar.OFF && prefs.contains("leave_launch_" + d);
+    }
+
+    boolean leaveLaunched(LocalDate d) {
+        return leaveRequiresLaunch(d) && prefs.getBoolean("leave_launch_" + d, false);
+    }
+
+    boolean setLeaveLaunched(LocalDate d, boolean done) {
+        if (!leaveRequiresLaunch(d) || done && d.isAfter(LocalDate.now())) return false;
+        return prefs.edit().putBoolean("leave_launch_" + d, done).commit();
+    }
+
+    SortedSet<LocalDate> leaveLaunchDates() {
+        SortedSet<LocalDate> result = new TreeSet<>();
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith("leave_launch_")) continue;
+            try {
+                LocalDate d = LocalDate.parse(key.substring("leave_launch_".length()));
+                if (leaveRequiresLaunch(d)) result.add(d);
+            } catch (java.time.format.DateTimeParseException ignored) {}
+        }
+        return result;
+    }
+
+    List<LocalDate> pendingLeaveLaunches() {
+        List<LocalDate> pending = new ArrayList<>();
+        for (LocalDate d : leaveLaunchDates()) if (!leaveLaunched(d)) pending.add(d);
+        return pending;
     }
 
     String holidayName(LocalDate d) {
@@ -60,7 +97,11 @@ final class Store {
         String name=holidayName(d);
         int mode=holidayOverride(d);
         if (mode==HolidayCalendar.WORK) return name==null ? "Dia útil personalizado" : name + " · expediente confirmado";
-        if (mode==HolidayCalendar.OFF) return name==null ? "Folga personalizada" : name + " · folga confirmada";
+        if (mode==HolidayCalendar.OFF) {
+            String title = name==null ? "Folga personalizada" : name + " · folga confirmada";
+            if (leaveRequiresLaunch(d)) return title + (leaveLaunched(d) ? " · lançada" : " · lançamento pendente");
+            return title;
+        }
         if (name!=null && dayTarget(d)>0) return name + " · meta já registrada";
         if (name!=null) return name + " · feriado";
         return null;

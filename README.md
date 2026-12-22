@@ -32,7 +32,11 @@ Cabeçalho compacto, navegação com ícones nativos, timeline das quatro batida
 
 Perfil inicial nacional + Maringá/PR, com exceções por data, consulta anual e calendário offline. Dias sem expediente têm meta zero; lembretes de entrada/saída são omitidos. Metas existentes são preservadas. Veja [fontes, regras e limitações](docs/holidays.md).
 
-## CI/CD (v0.1.7)
+## Lançamentos de folga (v0.1.8)
+
+Em Ajustes > Calendário de trabalho, selecione uma data e "Folga com lançamento no dia seguinte". A meta é zero; o lembrete de entrada/saída real é omitido. O aviso específico ocorre no dia seguinte (inclusive fim de semana/feriado), no horário de entrada configurado, e volta uma vez por dia enquanto houver pendências. O cartão Hoje permite confirmar após registrar no sistema da empresa. Ajustes > Lançamentos de folga lista agendadas, pendentes, atrasadas e lançadas; permite reabrir uma confirmação. Folgas sem lançamento, feriados e fins de semana normais não criam tarefas. Folgas antigas da versão anterior não são convertidas automaticamente: selecione a data novamente se precisar do aviso. A notificação depende do toggle de lembretes, permissões e canal "Lançamentos de folga"; alarmes podem atrasar. Sem comunicação com a empresa, sem registro automático e sem alteração de batidas ou assinatura.
+
+## CI/CD (v0.1.8)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -61,7 +65,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.7, versionCode 8. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.7. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.7; git push origin v0.1.7).
+Versão atual 0.1.8, versionCode 9. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.8. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.8; git push origin v0.1.8).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 
