@@ -44,7 +44,17 @@ Bento alinhado, progresso contrastante, timeline conectada, Ajustes por categori
 
 Previsão de saída após meia-noite com indicação de dia adicional (somente previsão; batidas continuam no mesmo dia). Snackbar e histórico com concordância correta. Diálogos de retorno antecipado e jornada curta mostram tempo restante calculado pelo horário proposto, sem alterar limiares de confirmação. TimePicker mantém tema escuro, 24h e português, com Salvar/Cancelar/Excluir. Folgas separadas em agendadas, a lançar e lançadas; banco de horas explicita saldo total de jornadas completas. Veja [QA v0.1.10](docs/qa-v0110.md).
 
-## CI/CD (v0.1.10)
+## Preparação Google Play (v0.2.0)
+
+API 36, edge-to-edge com insets, ícone adaptativo, backup JSON local e calendário configurável. Instalações existentes preservam Maringá; novas começam com Brasil. Outras localidades: datas fixas anuais da empresa e exceções móveis manuais. Backup JSON sem criptografia, restauração após validação e confirmação.
+- [Guia de publicação e assinatura](docs/google-play.md)
+- [Guia de teste fechado](docs/testadores.md)
+- [Ficha da loja](store/listing-pt-BR.md)
+- [Política de privacidade](site/privacy.html)
+- CI gera APK debug, valida AAB sem assinatura e executa testes instrumentados API 36.
+- AAB assinado usa workflow manual e quatro secrets PLAY_UPLOAD_* independentes. Não envia à Play automaticamente.
+
+## CI/CD (v0.2.0)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -52,7 +62,7 @@ Previsão de saída após meia-noite com indicação de dia adicional (somente p
 | Android - CI e Build | Push em main/master, PR para main/master, manual | Testes obrigatórios, APK debug em Artifacts |
 | Android - Release | Push de tag vX.Y.Z ou manual | Testes obrigatórios, APK release assinado, SHA256 e GitHub Release |
 
-JDK 17, Gradle 8.9, Android SDK 35 e Ubuntu 24.04. Apenas o job de publicação tem permissão contents: write. Não há agendamento periódico.
+JDK 17, Gradle 8.11.1, Android SDK 36 e Ubuntu 24.04. Apenas o job de publicação tem permissão contents: write. Não há agendamento periódico.
 
 ### Primeiro build
 
@@ -73,7 +83,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.10, versionCode 11. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.10. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.10; git push origin v0.1.10).
+Versão atual 0.2.0, versionCode 12. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.2.0. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.2.0; git push origin v0.2.0).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 
@@ -81,17 +91,17 @@ Falhas nos testes ou lint bloqueiam o build. Se faltar assinatura ou a tag não 
 
 ## Build local
 
-Android Studio, JDK 17, Android SDK 35 e Gradle 8.9. Execute: gradle testDebugUnitTest lintDebug assembleDebug. APK em app/build/outputs/apk/debug/app-debug.apk.
+Android Studio, JDK 17, Android SDK 36 e Gradle 8.11.1. Execute: gradle testDebugUnitTest lintDebug assembleDebug. APK em app/build/outputs/apk/debug/app-debug.apk.
 
 ## Limitações e testes
 
-Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos, férias ou tolerâncias. Feriados nacionais e de Maringá são configuráveis. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes, feriados e exceções definem os dias úteis (meta diária e lembretes), preservando a meta de datas registradas; registros feitos em dias não úteis têm meta zero e entram como saldo positivo (extra). CSV serve para conferência externa, não restauração. Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
+Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos, férias ou tolerâncias. Feriados nacionais e de Maringá são configuráveis. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes, feriados e exceções definem os dias úteis (meta diária e lembretes), preservando a meta de datas registradas; registros feitos em dias não úteis têm meta zero e entram como saldo positivo (extra). CSV serve para conferência externa; backup JSON permite restauração. Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
 
 Testes unitários cobrem jornada, horas extras, horário inválido, registros incompletos, previsão de saída, parcial e virada de dia. Teste manual no aparelho: registro na ordem, edição, exclusão, navegação entre datas, persistência, exportação, lembretes com tela bloqueada e após reiniciar. Build e lint devem ser confirmados pelo GitHub Actions; notificações precisam de validação no Android.
 
 ## Próximas versões
 
-Widget, backup/restauração, PDF, escala individual por dia da semana, faltas/feriados, fechamento personalizado, jornadas noturnas e testes instrumentados.
+Widget, PDF, escala individual por dia da semana, faltas/feriados, fechamento personalizado, jornadas noturnas e testes instrumentados.
 
 ## Licença
 

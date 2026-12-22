@@ -194,6 +194,20 @@ final class Store {
         return dates;
     }
 
+    // Only a validated snapshot reaches this method. Replace managed keys in one transaction.
+    boolean restoreSnapshot(Map<String,Object> values) {
+        SharedPreferences.Editor edit=prefs.edit();
+        for(String key:prefs.getAll().keySet()) if(BackupCodec.managed(key))edit.remove(key);
+        for(Map.Entry<String,Object> entry:values.entrySet()) {
+            Object value=entry.getValue();
+            if(value instanceof Integer)edit.putInt(entry.getKey(),(Integer)value);
+            else if(value instanceof Boolean)edit.putBoolean(entry.getKey(),(Boolean)value);
+            else edit.putString(entry.getKey(),(String)value);
+        }
+        edit.remove("leave_followup_last_attempt");
+        return edit.commit();
+    }
+
     String csv() {
         StringBuilder b = new StringBuilder("\uFEFFData;Entrada;Saida almoco;Retorno;Saida;Trabalhado (min);Meta (min);Saldo (min)\n");
         for (LocalDate d : dates()) {

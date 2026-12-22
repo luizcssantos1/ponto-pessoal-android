@@ -1,0 +1,66 @@
+name: Android - Google Play AAB
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: play-bundle-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  bundle:
+    name: AAB assinado com chave de upload
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - name: Preparar SDK
+        run: bash scripts/preparar-sdk.sh
+      - name: Gerar bundle release
+        run: gradle --no-daemon --stacktrace bundleRelease
+      - name: Assinar bundle e verificar
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          for key in KS_B64 KS_PASS KS_ALIAS KEY_PASS; do
+            [[ -n "${!key}" ]] || { echo "::error::Configure os secrets PLAY_UPLOAD_*; falta $key"; exit 1; }
+          done
+          umask 077
+          ks=$(mktemp "$RUNNER_TEMP/play-upload.XXXXXX")
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 --decode > "$ks"
+          keytool -list -keystore "$ks" -storepass:env KS_PASS -alias "$KS_ALIAS" >/dev/null
+          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p dist
+          aab="Ponto-Pessoal-v${version}.aab"
+          jarsigner -keystore "$ks" -storepass:env KS_PASS -keypass:env KEY_PASS -signedjar "dist/$aab" app/build/outputs/bundle/release/app-release.aab "$KS_ALIAS"
+          jarsigner -verify "dist/$aab" | tee "$RUNNER_TEMP/aab-verify.txt"
+          grep -q 'jar verified\.' "$RUNNER_TEMP/aab-verify.txt"
+          unzip -tq "dist/$aab"
+          keytool -exportcert -rfc -keystore "$ks" -storepass:env KS_PASS -alias "$KS_ALIAS" -file dist/upload-certificate.pem
+          (cd dist && sha256sum "$aab" upload-certificate.pem > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: play-upload-aab-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

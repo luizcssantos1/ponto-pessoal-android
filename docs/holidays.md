@@ -19,3 +19,6 @@ Revisão das fontes: 22/12/2026. Perfil inicial: feriados nacionais e Maringá a
 - TJPR, ADI 0049703-68.2026.8.16.0000: https://portal.tjpr.jus.br/jurisprudencia/j/4100000037950451/Ac%C3%B3rd%C3%A3o-0049703-68.2026.8.16.0000
 - PR, Lei 18.384/2014: https://www.legislacao.pr.gov.br/legislacao/exibirAto.do?action=iniciarProcesso&codAto=134573
 - CLT art. 75-B §7º: https://planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm
+
+## v0.2.0
+Novas instalações usam Brasil; atualizações mantêm perfil Maringá e preferências existentes. Escolha Brasil, Maringá ou outra localidade informada manualmente. Datas fixas anuais da empresa são mantidas ao trocar localidade; revise-as após mudanças. Exceções móveis continuam por data. Não existe catálogo automático de todos os municípios; valide o calendário com RH. Metas congeladas continuam protegidas.

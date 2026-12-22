@@ -1596,7 +1596,7 @@ public class MainActivity extends Activity {
 
     private void showPrivacyPolicy() {
         AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Política de privacidade")
-            .setMessage("Ponto Pessoal funciona offline, sem conta, anúncios, rastreamento ou coleta pelo desenvolvedor. Horários, folgas e preferências são armazenados localmente. Você pode exportar CSV ou backup JSON pelo seletor do Android; o destino escolhido pode ser um provedor externo. Arquivos exportados não são criptografados. Exclua registros pelo app ou limpe seus dados nas configurações do Android. O app usa notificações, reinício e alarmes exatos opcionais para lembretes. Não acessa localização, contatos nem armazenamento amplo. Contato: luizclaudio1337@gmail.com.")
+            .setMessage("Ponto Pessoal funciona offline, sem conta, anúncios, rastreamento ou coleta pelo desenvolvedor. Horários, folgas e preferências são armazenados localmente. Você pode exportar CSV ou backup JSON pelo seletor do Android; o destino escolhido pode ser um provedor externo. Arquivos exportados não são criptografados. Exclua registros pelo app ou limpe seus dados nas configurações do Android. O app usa notificações, reinício e alarmes exatos opcionais para lembretes. Não acessa localização, contatos nem armazenamento amplo. Contato: github.com/luizcssantos1/ponto-pessoal-android/issues.")
             .setNegativeButton("Fechar",null).setPositiveButton("Política online",(d,w)->{
                 try {startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://luizcssantos1.github.io/ponto-pessoal-android/privacy.html")));} catch(ActivityNotFoundException e){toast("Navegador indisponível.");}
             }).show();
@@ -1612,32 +1612,45 @@ public class MainActivity extends Activity {
     }
 
     private void restoreBackup(Uri uri) {
-        try(InputStream in=getContentResolver().openInputStream(uri)) {
-            if(in==null)throw new IOException();
-            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-            byte[] buffer=new byte[8192];int n;
-            while((n=in.read(buffer))!=-1) {
-                if(bytes.size()+n>BackupCodec.MAX_BYTES)throw new IOException("Backup acima de 4 MB.");
-                bytes.write(buffer,0,n);
-            }
-            Map<String,Object> values=BackupCodec.decode(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
-            AlertDialog confirm=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Restaurar backup?")
-                .setMessage("O arquivo contém "+BackupCodec.recordedDays(values)+" dias registrados. A restauração substitui os registros, folgas e configurações atuais. Crie um backup atual antes de continuar. Não altera o modo desenvolvedor.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
-                    android.content.SharedPreferences.Editor edit=store.prefs.edit();
-                    for(String key:store.prefs.getAll().keySet()) if(BackupCodec.managed(key))edit.remove(key);
-                    for(Map.Entry<String,Object> entry:values.entrySet()) {
-                        Object value=entry.getValue();
-                        if(value instanceof Integer)edit.putInt(entry.getKey(),(Integer)value);
-                        else if(value instanceof Boolean)edit.putBoolean(entry.getKey(),(Boolean)value);
-                        else edit.putString(entry.getKey(),(String)value);
-                    }
-                    edit.remove("leave_followup_last_attempt");
-                    if(!edit.commit()){toast("Falha ao gravar backup. Confira o armazenamento.");return;}
-                    clearSnackbar();primaryLockUntil=0;
-                    LeaveReminder.cancelNotice(this);ReminderReceiver.scheduleAll(this);show();toast("Backup restaurado.");
-                }).show();styleDialogButtons(confirm,false);
-        } catch(Exception e) {toast("Backup inválido ou ilegível. Nenhum registro foi substituído.");}
+        new Thread(() -> {
+            try(InputStream in=getContentResolver().openInputStream(uri)) {
+                if(in==null)throw new IOException();
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                byte[] buffer=new byte[8192];int n;
+                while((n=in.read(buffer))!=-1) {
+                    if(bytes.size()+n>BackupCodec.MAX_BYTES)throw new IOException("Backup acima de 4 MB.");
+                    bytes.write(buffer,0,n);
+                }
+                Map<String,Object> values=BackupCodec.decode(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+                runOnUiThread(()->{
+                    if(isFinishing() || isDestroyed())return;
+                    AlertDialog confirm=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Restaurar backup?")
+                        .setMessage("O arquivo contém "+BackupCodec.recordedDays(values)+" dias registrados. A restauração substitui os registros, folgas e configurações atuais. Crie um backup atual antes de continuar. Não altera o modo desenvolvedor.")
+                        .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+                            if(!store.restoreSnapshot(values)){toast("Falha ao gravar backup. Confira o armazenamento.");return;}
+                            clearSnackbar();primaryLockUntil=0;
+                            LeaveReminder.cancelNotice(this);ReminderReceiver.scheduleAll(this);show();toast("Backup restaurado.");
+                        }).show();styleDialogButtons(confirm,false);
+                });
+            } catch(Exception e) {runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())toast("Backup inválido ou ilegível. Nenhum registro foi substituído.");});}
+        },"ponto-backup-read").start();
+    }
+
+    private void writeBackup(Uri uri) {
+        Map<String,?> snapshot=store.prefs.getAll();
+        new Thread(()->{
+            String result;
+            try {
+                byte[] payload=BackupCodec.encode(snapshot).getBytes(StandardCharsets.UTF_8);
+                try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                    if(out==null)throw new IOException();
+                    out.write(payload);
+                }
+                result="Backup JSON exportado.";
+            } catch(Exception e){result="Não foi possível criar o backup.";}
+            String message=result;
+            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())toast(message);});
+        },"ponto-backup-write").start();
     }
 
     private void export() {
@@ -1652,14 +1665,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if(result==RESULT_OK && data!=null && data.getData()!=null) {
-            if(request==21) {
-                try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")) {
-                    if(out==null)throw new IOException();
-                    out.write(BackupCodec.encode(store.prefs.getAll()).getBytes(StandardCharsets.UTF_8));
-                    toast("Backup JSON exportado.");
-                } catch(Exception e){toast("Não foi possível criar o backup.");}
-                return;
-            }
+            if(request==21){writeBackup(data.getData());return;}
             if(request==22){restoreBackup(data.getData());return;}
         }
         if (request == 12 && result == RESULT_OK && data != null && data.getData() != null) {
