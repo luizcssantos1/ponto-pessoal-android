@@ -63,12 +63,25 @@ jobs:
           umask 077
           ks=$(mktemp "$RUNNER_TEMP/ponto-keystore.XXXXXX")
           trap 'rm -f "$ks"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$ks"; then
+            echo '::error::ANDROID_KEYSTORE_BASE64 inválido. Copie o Base64 completo do arquivo de assinatura.'; exit 1
+          fi
+          magic=$(od -An -tx1 -N4 "$ks" | tr -d '[:space:]')
+          case "$magic" in
+            feedfeed) ks_type=JKS ;;
+            30*) ks_type=PKCS12 ;;
+            *) echo '::error::O Base64 decodificado não corresponde a um keystore JKS ou PKCS12. Confira ANDROID_KEYSTORE_BASE64.'; exit 1 ;;
+          esac
+          echo "Formato de keystore detectado: $ks_type"
+          if ! keytool -list -storetype "$ks_type" -keystore "$ks" -storepass:env KS_PASS -alias "$KS_ALIAS" > /dev/null 2>&1; then
+            echo '::error::Não foi possível abrir o keystore com o alias e a senha configurados. Verifique ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD e ANDROID_KEY_ALIAS.'; exit 1
+          fi
+          echo 'Keystore, senha de armazenamento e alias validados.'
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           apk="Ponto-Pessoal-${RELEASE_TAG}.apk"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "dist/$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$ks" --ks-type "$ks_type" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "dist/$apk" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "dist/$apk"
           "$tools/zipalign" -c -p 4 "dist/$apk"
           version=$("$tools/aapt" dump badging "dist/$apk" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
