@@ -119,8 +119,10 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         loadDesignTokens();
         store = new Store(this);
-        getWindow().setStatusBarColor(bg);
-        getWindow().setNavigationBarColor(bg);
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(bg);
+        }
         ReminderReceiver.channel(this);
         LeaveReminder.channel(this);
         show();
@@ -583,7 +585,9 @@ public class MainActivity extends Activity {
             }));
         }
         add(root, nav);
+        if (Build.VERSION.SDK_INT >= 35) applySystemInsets(root);
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 35) root.requestApplyInsets();
 
         if (page.equals("Hoje")) day();
         else if (page.equals("Histórico")) history();
@@ -591,6 +595,17 @@ public class MainActivity extends Activity {
 
         refreshClock();
         syncTransientUi();
+    }
+
+    @android.annotation.TargetApi(35)
+    private void applySystemInsets(View root) {
+        int left=root.getPaddingLeft(), top=root.getPaddingTop(), right=root.getPaddingRight(), bottom=root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((view,insets)->{
+            android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+            view.setPadding(left+safe.left,top+safe.top,right+safe.right,bottom+Math.max(safe.bottom,ime.bottom));
+            return insets;
+        });
     }
 
     private void day() {
@@ -1015,7 +1030,7 @@ public class MainActivity extends Activity {
             add(menu, label("Ajustes", 20, fg, true));
             gap(menu, 8);
             category(menu, "Jornada de trabalho", "Meta diária, horários e almoço", R.drawable.ui_clock);
-            category(menu, "Calendário de trabalho", "Maringá — PR · feriados e folgas", R.drawable.ui_calendar);
+            category(menu, "Calendário de trabalho", store.locality() + " · feriados e folgas", R.drawable.ui_calendar);
             category(menu, "Lançamentos de folga", leaveSummary().label(), R.drawable.ui_clipboard);
             category(menu, "Notificações", "Lembretes e permissões", R.drawable.ui_bell);
             category(menu, "Dados e privacidade", "Exportação e armazenamento local", R.drawable.ui_shield);
@@ -1207,9 +1222,12 @@ public class MainActivity extends Activity {
     private void privacySettings() {
         LinearLayout data = card();
         add(data, label("Privacidade", 18, fg, true));
-        add(data, label("Os registros são guardados somente neste dispositivo. Exporte o CSV antes de desinstalar. Não substitui o ponto oficial.", 14, muted, false));
+        add(data, label("Os registros ficam no dispositivo. O backup JSON contém seus horários e configurações, sem criptografia. Guarde em local seguro antes de desinstalar.", 14, muted, false));
         gap(data,8);
         wide(data,"Exportar todos os registros (CSV)",false,this::export);
+        wide(data,"Criar backup JSON",true,()->backupDocument(true));
+        wide(data,"Restaurar backup JSON",false,()->backupDocument(false));
+        wide(data,"Política de privacidade",false,this::showPrivacyPolicy);
     }
 
     private void versionFooter() {
@@ -1234,7 +1252,11 @@ public class MainActivity extends Activity {
         LinearLayout section = card();
         add(section, iconLabel("Calendário de trabalho", R.drawable.ui_calendar, fg, 18));
         gap(section, 8);
-        add(section, label("Localidade: Maringá — PR", 14, accent, true));
+        add(section, label("Localidade: " + store.locality(), 14, accent, true));
+        gap(section,8);
+        wide(section,"Alterar localidade da empresa",false,this::chooseLocality);
+        wide(section,"Feriados fixos personalizados",false,this::annualHolidaySettings);
+        add(section,label("Outras cidades: cadastre os feriados locais fixos e as exceções móveis por data. Não há consulta automática de legislação.",13,muted,false));
         add(section, label("Calendário offline. Feriados sem expediente têm meta zero e não geram lembretes de entrada/saída. Metas já registradas são preservadas.", 13, muted, false));
         gap(section, 8);
         Switch national = new Switch(this);
@@ -1256,7 +1278,7 @@ public class MainActivity extends Activity {
             store.prefs.edit().putBoolean("holidays_maringa", checked).apply();
             ReminderReceiver.scheduleAll(this);
         });
-        add(section, local);
+        if (HolidayCalendar.MARINGA.equals(store.locality())) add(section, local);
         gap(section, 8);
         int year = LocalDate.now().getYear();
         wide(section, "Consultar calendário " + year, false, () -> showHolidayCalendar(year));
@@ -1267,9 +1289,74 @@ public class MainActivity extends Activity {
         add(section, label("Carnaval, emendas, vésperas e 19/12 não são folgas automáticas. Confirme o calendário com sua empresa. O retorno de almoço continua disponível se houver intervalo realmente iniciado.", 13, muted, false));
     }
 
+    private void chooseLocality() {
+        String[] options={"Brasil — apenas calendário nacional","Maringá — PR","Outra localidade (manual)"};
+        AlertDialog d=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Localidade da empresa")
+            .setItems(options,(dialog,index)->{
+                if(index<2) {
+                    store.setLocality(index==0?"Brasil":HolidayCalendar.MARINGA);
+                    ReminderReceiver.scheduleAll(this);show();
+                } else {
+                    EditText input=new EditText(this);
+                    input.setSingleLine(true);
+                    input.setHint("Cidade — UF");
+                    input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+                    if(!store.locality().equals("Brasil") && !store.locality().equals(HolidayCalendar.MARINGA)) input.setText(store.locality());
+                    AlertDialog edit=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Localidade personalizada").setView(input)
+                        .setMessage("Cadastre os feriados da empresa manualmente. As datas fixas personalizadas são mantidas ao mudar a localidade.")
+                        .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null).create();
+                    edit.show();styleDialogButtons(edit,false);
+                    edit.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+                        String value=input.getText().toString().trim();
+                        if(value.isEmpty() || value.matches("(?s).*\\p{Cntrl}.*")) {input.setError("Informe a cidade e UF.");return;}
+                        store.setLocality(value);ReminderReceiver.scheduleAll(this);edit.dismiss();show();
+                    });
+                }
+            }).setNegativeButton("Cancelar",null).show();
+        styleDialogButtons(d,false);
+    }
+
+    private void annualHolidaySettings() {
+        Map<MonthDay,String> annual=store.annualHolidays();
+        List<MonthDay> keys=new ArrayList<>(annual.keySet());
+        List<String> labels=new ArrayList<>();
+        labels.add("Adicionar feriado fixo anual");
+        for(MonthDay day:keys) labels.add(day.format(DateTimeFormatter.ofPattern("dd/MM",PT_BR))+" · "+annual.get(day));
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Feriados fixos da empresa")
+            .setItems(labels.toArray(new String[0]),(d,index)->{
+                if(index==0) {
+                    LocalDate now=LocalDate.now();
+                    DatePickerDialog picker=new DatePickerDialog(this,R.style.AppDialogTheme,(v,y,m,day)->editAnnualHoliday(MonthDay.of(m+1,day)),now.getYear(),now.getMonthValue()-1,now.getDayOfMonth());
+                    picker.setButton(DialogInterface.BUTTON_POSITIVE,"Selecionar",picker);
+                    picker.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancelar",picker);
+                    picker.show();styleDialogButtons(picker,false);
+                } else editAnnualHoliday(keys.get(index-1));
+            }).setNegativeButton("Fechar",null).show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void editAnnualHoliday(MonthDay day) {
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Nome do feriado");
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        String previous=store.annualHolidays().get(day);
+        if(previous!=null)input.setText(previous);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+            .setTitle(day.format(DateTimeFormatter.ofPattern("dd/MM",PT_BR))).setView(input)
+            .setMessage("Repete todo ano, em qualquer localidade configurada. Metas já registradas não mudam.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null);
+        if(previous!=null)builder.setNeutralButton("Excluir",(d,w)->{store.removeAnnualHoliday(day);ReminderReceiver.scheduleAll(this);show();});
+        AlertDialog dialog=builder.create();dialog.show();styleDialogButtons(dialog,previous!=null);
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=input.getText().toString().trim();
+            if(value.isEmpty() || value.matches("(?s).*\\p{Cntrl}.*")) {input.setError("Informe um nome.");return;}
+            store.setAnnualHoliday(day,value);ReminderReceiver.scheduleAll(this);dialog.dismiss();show();
+        });
+    }
+
     private void showHolidayCalendar(int year) {
-        Map<LocalDate,String> automatic=HolidayCalendar.holidays(year, true, true);
+        Map<LocalDate,String> automatic=store.holidays(year);
         Map<LocalDate,String> dates=new TreeMap<>(HolidayCalendar.optional(year, store.maringaHolidays()));
+        if (!store.locality().endsWith("PR")) dates.remove(LocalDate.of(year,12,19));
         dates.putAll(automatic);
         for (String key : store.prefs.getAll().keySet()) {
             if (!key.startsWith("holiday_override_")) continue;
@@ -1507,6 +1594,52 @@ public class MainActivity extends Activity {
         toast("Notificações permitidas. Confira os alarmes exatos.");
     }
 
+    private void showPrivacyPolicy() {
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Política de privacidade")
+            .setMessage("Ponto Pessoal funciona offline, sem conta, anúncios, rastreamento ou coleta pelo desenvolvedor. Horários, folgas e preferências são armazenados localmente. Você pode exportar CSV ou backup JSON pelo seletor do Android; o destino escolhido pode ser um provedor externo. Arquivos exportados não são criptografados. Exclua registros pelo app ou limpe seus dados nas configurações do Android. O app usa notificações, reinício e alarmes exatos opcionais para lembretes. Não acessa localização, contatos nem armazenamento amplo. Contato: luizclaudio1337@gmail.com.")
+            .setNegativeButton("Fechar",null).setPositiveButton("Política online",(d,w)->{
+                try {startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://luizcssantos1.github.io/ponto-pessoal-android/privacy.html")));} catch(ActivityNotFoundException e){toast("Navegador indisponível.");}
+            }).show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void backupDocument(boolean export) {
+        Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"ponto-pessoal-backup-"+LocalDate.now()+".json");
+        startActivityForResult(intent,export?21:22);
+    }
+
+    private void restoreBackup(Uri uri) {
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in==null)throw new IOException();
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            byte[] buffer=new byte[8192];int n;
+            while((n=in.read(buffer))!=-1) {
+                if(bytes.size()+n>BackupCodec.MAX_BYTES)throw new IOException("Backup acima de 4 MB.");
+                bytes.write(buffer,0,n);
+            }
+            Map<String,Object> values=BackupCodec.decode(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+            AlertDialog confirm=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Restaurar backup?")
+                .setMessage("O arquivo contém "+BackupCodec.recordedDays(values)+" dias registrados. A restauração substitui os registros, folgas e configurações atuais. Crie um backup atual antes de continuar. Não altera o modo desenvolvedor.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+                    android.content.SharedPreferences.Editor edit=store.prefs.edit();
+                    for(String key:store.prefs.getAll().keySet()) if(BackupCodec.managed(key))edit.remove(key);
+                    for(Map.Entry<String,Object> entry:values.entrySet()) {
+                        Object value=entry.getValue();
+                        if(value instanceof Integer)edit.putInt(entry.getKey(),(Integer)value);
+                        else if(value instanceof Boolean)edit.putBoolean(entry.getKey(),(Boolean)value);
+                        else edit.putString(entry.getKey(),(String)value);
+                    }
+                    edit.remove("leave_followup_last_attempt");
+                    if(!edit.commit()){toast("Falha ao gravar backup. Confira o armazenamento.");return;}
+                    clearSnackbar();primaryLockUntil=0;
+                    LeaveReminder.cancelNotice(this);ReminderReceiver.scheduleAll(this);show();toast("Backup restaurado.");
+                }).show();styleDialogButtons(confirm,false);
+        } catch(Exception e) {toast("Backup inválido ou ilegível. Nenhum registro foi substituído.");}
+    }
+
     private void export() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.setType("text/csv");
@@ -1518,6 +1651,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(result==RESULT_OK && data!=null && data.getData()!=null) {
+            if(request==21) {
+                try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")) {
+                    if(out==null)throw new IOException();
+                    out.write(BackupCodec.encode(store.prefs.getAll()).getBytes(StandardCharsets.UTF_8));
+                    toast("Backup JSON exportado.");
+                } catch(Exception e){toast("Não foi possível criar o backup.");}
+                return;
+            }
+            if(request==22){restoreBackup(data.getData());return;}
+        }
         if (request == 12 && result == RESULT_OK && data != null && data.getData() != null) {
             try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
                 if (os == null) throw new IOException();

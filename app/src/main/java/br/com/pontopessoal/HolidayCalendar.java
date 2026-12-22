@@ -7,6 +7,7 @@ import java.util.TreeMap;
 /** Offline calendar based on the legal references in docs/holidays.md (reviewed 2026-12-22). */
 final class HolidayCalendar {
     static final int AUTO = 0, OFF = 1, WORK = 2;
+    static final String MARINGA = "Maringá — PR";
     private HolidayCalendar() {}
 
     // Gregorian computus (Meeus/Jones/Butcher).
@@ -55,11 +56,22 @@ final class HolidayCalendar {
         return map;
     }
 
+    static Map<LocalDate,String> withAnnual(int year,boolean national,boolean maringa,Map<java.time.MonthDay,String> annual) {
+        Map<LocalDate,String> map=holidays(year,national,maringa);
+        for (Map.Entry<java.time.MonthDay,String> entry:annual.entrySet()) {
+            if (entry.getKey().isValidYear(year)) map.put(entry.getKey().atYear(year),entry.getValue());
+        }
+        return map;
+    }
+
     static boolean workday(LocalDate d, int days, boolean national, boolean maringa, int override) {
+        return workday(d,days,holidays(d.getYear(),national,maringa),override);
+    }
+
+    static boolean workday(LocalDate d,int days,Map<LocalDate,String> holidays,int override) {
         if (override==OFF) return false;
         if (override==WORK) return true;
-        return Hours.isWorkday(days,d.getDayOfWeek().getValue())
-                && !holidays(d.getYear(),national,maringa).containsKey(d);
+        return Hours.isWorkday(days,d.getDayOfWeek().getValue()) && !holidays.containsKey(d);
     }
 
     static int target(int defaultTarget, Integer frozenTarget, boolean plannedWorkday) {

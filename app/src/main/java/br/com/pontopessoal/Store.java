@@ -11,6 +11,10 @@ final class Store {
 
     Store(Context c) {
         prefs = c.getSharedPreferences("ponto_v1", Context.MODE_PRIVATE);
+        if (!prefs.contains("locality")) {
+            boolean existing = !prefs.getAll().isEmpty();
+            prefs.edit().putString("locality", existing ? HolidayCalendar.MARINGA : "Brasil").apply();
+        }
         freezeLegacyTargets();
     }
 
@@ -40,7 +44,30 @@ final class Store {
     }
 
     boolean nationalHolidays() { return prefs.getBoolean("holidays_national", true); }
-    boolean maringaHolidays() { return prefs.getBoolean("holidays_maringa", true); }
+    String locality() { return prefs.getString("locality", HolidayCalendar.MARINGA); }
+    boolean maringaHolidays() { return HolidayCalendar.MARINGA.equals(locality()) && prefs.getBoolean("holidays_maringa", true); }
+    void setLocality(String value) { prefs.edit().putString("locality",value).apply(); }
+
+    Map<java.time.MonthDay,String> annualHolidays() {
+        Map<java.time.MonthDay,String> result = new TreeMap<>();
+        for (Map.Entry<String,?> item : prefs.getAll().entrySet()) {
+            if (!item.getKey().startsWith("annual_holiday_") || !(item.getValue() instanceof String)) continue;
+            try { result.put(java.time.MonthDay.parse("--" + item.getKey().substring(15)), (String)item.getValue()); }
+            catch (java.time.format.DateTimeParseException ignored) {}
+        }
+        return result;
+    }
+
+    Map<LocalDate,String> holidays(int year) {
+        return HolidayCalendar.withAnnual(year,nationalHolidays(),maringaHolidays(),annualHolidays());
+    }
+
+    void setAnnualHoliday(java.time.MonthDay day,String name) {
+        prefs.edit().putString("annual_holiday_" + day.toString().substring(2),name).apply();
+    }
+    void removeAnnualHoliday(java.time.MonthDay day) {
+        prefs.edit().remove("annual_holiday_" + day.toString().substring(2)).apply();
+    }
     int holidayOverride(LocalDate d) { return prefs.getInt("holiday_override_" + d, HolidayCalendar.AUTO); }
 
     boolean setHolidayOverride(LocalDate d, int mode, boolean requiresLaunch) {
@@ -90,7 +117,7 @@ final class Store {
     }
 
     String holidayName(LocalDate d) {
-        return HolidayCalendar.holidays(d.getYear(), nationalHolidays(), maringaHolidays()).get(d);
+        return holidays(d.getYear()).get(d);
     }
 
     String calendarLabel(LocalDate d) {
@@ -120,7 +147,7 @@ final class Store {
     }
 
     private boolean plannedWorkday(LocalDate d) {
-        return HolidayCalendar.workday(d, prefs.getInt("days",31), nationalHolidays(), maringaHolidays(), holidayOverride(d));
+        return HolidayCalendar.workday(d,prefs.getInt("days",31),holidays(d.getYear()),holidayOverride(d));
     }
 
     boolean workday(LocalDate d) {
