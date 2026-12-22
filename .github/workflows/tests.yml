@@ -20,12 +20,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
-      - name: Instalar SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Verificar e preparar SDK Android
+        run: bash scripts/preparar-sdk.sh
       - name: Testes unitários
         run: gradle --no-daemon --stacktrace testDebugUnitTest
       - name: Análise estática
-        if: ${{ !cancelled() }}
         run: gradle --no-daemon --stacktrace lintDebug
       - name: Relatórios
         if: ${{ !cancelled() }}
