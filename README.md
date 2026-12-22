@@ -18,7 +18,13 @@ MVP de controle pessoal de jornada, independente do sistema de ponto da empresa.
 
 Interface Craft Dark / Emerald / Mobile, baseada no [Precision Design System](https://github.com/luizcssantos1/precision-design-system/tree/88769ca306a3aea355c0af76cfcdfac97915c2de). Recursos Android copiados e fixados localmente (sem dependência externa em runtime), tipografia tabular, cards e controles nativos. Veja [Design integration](docs/design-system.md).
 
-## CI/CD (v0.1.4)
+## Modo desenvolvedor (QA local)
+
+Em Ajustes, toque sete vezes seguidas sobre a versão no rodapé. Ative o toggle para revelar os testes de entrada, retorno do almoço e saída. Dispare imediatamente ou agende para cerca de 30 segundos, inclusive para testar com a tela bloqueada. A opção de cancelar remove somente testes. Desativar o toggle oculta o menu e cancela testes pendentes.
+
+As notificações de teste usam o canal real e o mesmo código de entrega, com prefixo [TESTE], IDs distintos e armazenamento separado. Não criam batidas, não alteram o banco de horas nem o agendamento de produção. A tela informa permissões, canal, tipo de alarme e resultado da solicitação; a entrega visual/sonora deve ser confirmada no dispositivo. Alarmes aproximados e políticas de bateria podem atrasar o disparo. Um teste agendado é cancelado ao reiniciar/atualizar. O modo desenvolvedor está disponível na release, desativado por padrão.
+
+## CI/CD (v0.1.5)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -47,7 +53,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.4, versionCode 5. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.4. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.4; git push origin v0.1.4).
+Versão atual 0.1.5, versionCode 6. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.5. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.5; git push origin v0.1.5).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 

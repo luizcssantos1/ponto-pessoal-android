@@ -32,7 +32,10 @@ public class MainActivity extends Activity {
     private String page = "Hoje";
     private LinearLayout body;
     private TextView clock, worked, lunchTimer;
-    private TextView notifStatusBadge, alarmStatusBadge;
+    private TextView notifStatusBadge, alarmStatusBadge, devStatus;
+    private boolean devUnlocked;
+    private int versionTaps;
+    private long lastVersionTap;
     private Button primaryPunchButton;
     private LinearLayout snackbarView;
     private TextView snackbarMessage, snackbarAction;
@@ -81,6 +84,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             refreshClock();
+            refreshDevStatus();
             handler.postDelayed(this, 1000);
         }
     };
@@ -331,6 +335,7 @@ public class MainActivity extends Activity {
         primaryPunchButton = null;
         notifStatusBadge = null;
         alarmStatusBadge = null;
+        devStatus = null;
 
         LinearLayout root = vertical();
         root.setBackgroundColor(bg);
@@ -860,6 +865,97 @@ public class MainActivity extends Activity {
         LinearLayout data = card();
         add(data, label("Privacidade", 18, fg, true));
         add(data, label("Os registros são guardados somente neste dispositivo. Exporte o CSV antes de desinstalar. Não substitui o ponto oficial.", 14, muted, false));
+        developerSettings();
+        TextView version = label("Ponto Pessoal • versão " + versionName(), 12, muted, false);
+        version.setGravity(Gravity.CENTER);
+        version.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        version.setOnClickListener(v -> {
+            long nowMs = SystemClock.elapsedRealtime();
+            versionTaps = nowMs - lastVersionTap > 3000L ? 1 : versionTaps + 1;
+            lastVersionTap = nowMs;
+            if (versionTaps >= 7) {
+                versionTaps = 0;
+                devUnlocked = true;
+                toast("Opções de desenvolvedor disponíveis em Ajustes.");
+                show();
+                if (devStatus != null) devStatus.post(() -> devStatus.requestRectangleOnScreen(new android.graphics.Rect(0, 0, devStatus.getWidth(), devStatus.getHeight())));
+            }
+        });
+        add(body, version);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "—";
+        }
+    }
+
+    private void developerSettings() {
+        boolean enabled = DevNotifications.enabled(this);
+        if (!devUnlocked && !enabled) return;
+        LinearLayout dev = card();
+        add(dev, label("Modo desenvolvedor", 18, fg, true));
+        Switch toggle = new Switch(this);
+        toggle.setText("Ativar ferramentas de teste");
+        toggle.setTextColor(fg);
+        toggle.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        toggle.setChecked(enabled);
+        toggle.setOnCheckedChangeListener((view, checked) -> {
+            DevNotifications.setEnabled(this, checked);
+            devUnlocked = false;
+            show();
+        });
+        add(dev, toggle);
+        add(dev, label("Simulações locais. Nenhum ponto ou lembrete real será alterado.", 13, muted, false));
+        if (!enabled) return;
+        gap(dev, 12);
+        add(dev, label("Teste de notificações", 18, fg, true));
+        devStatus = label("", 14, muted, false);
+        add(dev, devStatus);
+        gap(dev, 8);
+        Spinner type = new Spinner(this);
+        String[] choices = {"Entrada", "Retorno do almoço", "Saída"};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        type.setAdapter(adapter);
+        type.setContentDescription("Tipo de notificação de teste");
+        type.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        add(dev, type);
+        gap(dev, 8);
+        wide(dev, "Disparar agora", true, () -> {
+            DevNotifications.sendNow(this, DevTestPolicy.slotForIndex(type.getSelectedItemPosition()));
+            refreshDevStatus();
+        });
+        wide(dev, "Agendar para 30 segundos", false, () -> {
+            DevNotifications.schedule(this, DevTestPolicy.slotForIndex(type.getSelectedItemPosition()));
+            refreshDevStatus();
+        });
+        wide(dev, "Cancelar testes pendentes e avisos", false, () -> {
+            DevNotifications.cancel(this, "Testes cancelados.");
+            refreshDevStatus();
+        });
+        wide(dev, "Configurar canal de lembretes", false, () -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderReceiver.CHANNEL));
+            } catch (Exception e) {
+                notificationPermission();
+            }
+        });
+        add(dev, label("Para testar em segundo plano, agende e bloqueie a tela. Alarmes aproximados e restrições de bateria podem atrasar a entrega. Não force a parada do app.", 13, muted, false));
+        refreshDevStatus();
+    }
+
+    private void refreshDevStatus() {
+        if (devStatus == null) return;
+        String text = "Notificações: " + (notificationsGranted() ? "permitidas" : "bloqueadas")
+                + "\nCanal de lembretes: " + (ReminderReceiver.channelEnabled(this) ? "ativo" : "bloqueado")
+                + "\nAlarmes exatos: " + (exactAlarmsGranted() ? "permitidos" : "não permitidos")
+                + "\n\n" + DevNotifications.status(this);
+        if (!text.contentEquals(devStatus.getText())) devStatus.setText(text);
     }
 
     private void notificationPermission() {
