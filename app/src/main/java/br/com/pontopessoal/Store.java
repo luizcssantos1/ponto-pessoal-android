@@ -11,15 +11,59 @@ final class Store {
 
     Store(Context c) {
         prefs = c.getSharedPreferences("ponto_v1", Context.MODE_PRIVATE);
+        freezeLegacyTargets();
     }
 
     int target() {
         return prefs.getInt("target", 480);
     }
 
+    // Preserve the effective balance of all existing dates before applying the calendar.
+    private void freezeLegacyTargets() {
+        if (prefs.getBoolean("holiday_targets_v1", false)) return;
+        SharedPreferences.Editor e = prefs.edit();
+        int days = prefs.getInt("days", 31);
+        for (LocalDate d : dates()) {
+            Integer saved = frozenTarget(d);
+            int prior = Hours.dayTarget(target(), saved, Hours.isWorkday(days, d.getDayOfWeek().getValue()));
+            e.putInt("target_" + d, prior);
+        }
+        e.putBoolean("holiday_targets_v1", true).commit();
+    }
+
+    private Integer frozenTarget(LocalDate d) {
+        return prefs.contains("target_" + d) ? prefs.getInt("target_" + d, target()) : null;
+    }
+
     int dayTarget(LocalDate d) {
-        Integer saved = prefs.contains("target_" + d) ? prefs.getInt("target_" + d, target()) : null;
-        return Hours.dayTarget(target(), saved, workday(d));
+        return HolidayCalendar.target(target(), frozenTarget(d), plannedWorkday(d));
+    }
+
+    boolean nationalHolidays() { return prefs.getBoolean("holidays_national", true); }
+    boolean maringaHolidays() { return prefs.getBoolean("holidays_maringa", true); }
+    int holidayOverride(LocalDate d) { return prefs.getInt("holiday_override_" + d, HolidayCalendar.AUTO); }
+
+    boolean setHolidayOverride(LocalDate d, int mode) {
+        if (Hours.hasAny(read(d))) return false;
+        if (mode < HolidayCalendar.AUTO || mode > HolidayCalendar.WORK) return false;
+        SharedPreferences.Editor e = prefs.edit();
+        if (mode == HolidayCalendar.AUTO) e.remove("holiday_override_" + d);
+        else e.putInt("holiday_override_" + d, mode);
+        return e.commit();
+    }
+
+    String holidayName(LocalDate d) {
+        return HolidayCalendar.holidays(d.getYear(), nationalHolidays(), maringaHolidays()).get(d);
+    }
+
+    String calendarLabel(LocalDate d) {
+        String name=holidayName(d);
+        int mode=holidayOverride(d);
+        if (mode==HolidayCalendar.WORK) return name==null ? "Dia útil personalizado" : name + " · expediente confirmado";
+        if (mode==HolidayCalendar.OFF) return name==null ? "Folga personalizada" : name + " · folga confirmada";
+        if (name!=null && dayTarget(d)>0) return name + " · meta já registrada";
+        if (name!=null) return name + " · feriado";
+        return null;
     }
 
     int schedule(int i) {
@@ -34,8 +78,13 @@ final class Store {
         return prefs.getBoolean("reminders", true);
     }
 
+    private boolean plannedWorkday(LocalDate d) {
+        return HolidayCalendar.workday(d, prefs.getInt("days",31), nationalHolidays(), maringaHolidays(), holidayOverride(d));
+    }
+
     boolean workday(LocalDate d) {
-        return Hours.isWorkday(prefs.getInt("days", 31), d.getDayOfWeek().getValue());
+        Integer frozen=frozenTarget(d);
+        return frozen!=null ? frozen>0 : plannedWorkday(d);
     }
 
     int[] read(LocalDate d) {
@@ -56,7 +105,7 @@ final class Store {
                 e.remove("p_" + d + "_" + i);
             }
         }
-        if (any && workday(d)) {
+        if (any) {
             e.putInt("target_" + d, dayTarget(d));
         } else {
             e.remove("target_" + d);

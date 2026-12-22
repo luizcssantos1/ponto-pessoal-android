@@ -362,6 +362,12 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    private LinearLayout.LayoutParams badgeLpForCalendar() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        return lp;
+    }
+
     private void timeline(LinearLayout parent, int[] punches) {
         String[] shortNames = {"Entrada", "Almoço", "Retorno", "Saída"};
         LinearLayout row = horizontal();
@@ -585,6 +591,12 @@ public class MainActivity extends Activity {
         badgeLp.gravity = Gravity.CENTER_HORIZONTAL;
         header.addView(state, badgeLp);
         gap(header, 8);
+        String calendarDay = store.calendarLabel(date);
+        if (calendarDay != null) {
+            TextView holiday = badge(calendarDay, badgePendingFg, badgePendingBg);
+            header.addView(holiday, badgeLpForCalendar());
+            gap(header, 8);
+        }
         if (isToday) {
             clock = metric("", 40, fg);
             clock.setGravity(Gravity.CENTER);
@@ -1021,6 +1033,8 @@ public class MainActivity extends Activity {
             gap(c, 8);
         }
 
+        holidaySettings();
+
         LinearLayout reminders = card();
         add(reminders, label("Notificações", 18, fg, true));
         Switch sw = new Switch(this);
@@ -1070,6 +1084,102 @@ public class MainActivity extends Activity {
             }
         });
         add(body, version);
+    }
+
+    private void holidaySettings() {
+        LinearLayout section = card();
+        add(section, iconLabel("Calendário de trabalho", R.drawable.ui_calendar, fg, 18));
+        gap(section, 8);
+        add(section, label("Localidade: Maringá — PR", 14, accent, true));
+        add(section, label("Calendário offline. Feriados sem expediente têm meta zero e não geram lembretes de entrada/saída. Metas já registradas são preservadas.", 13, muted, false));
+        gap(section, 8);
+        Switch national = new Switch(this);
+        national.setText("Feriados nacionais");
+        national.setTextColor(fg);
+        national.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        national.setChecked(store.nationalHolidays());
+        national.setOnCheckedChangeListener((v, checked) -> {
+            store.prefs.edit().putBoolean("holidays_national", checked).apply();
+            ReminderReceiver.scheduleAll(this);
+        });
+        add(section, national);
+        Switch local = new Switch(this);
+        local.setText("Feriados municipais de Maringá");
+        local.setTextColor(fg);
+        local.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        local.setChecked(store.maringaHolidays());
+        local.setOnCheckedChangeListener((v, checked) -> {
+            store.prefs.edit().putBoolean("holidays_maringa", checked).apply();
+            ReminderReceiver.scheduleAll(this);
+        });
+        add(section, local);
+        gap(section, 8);
+        int year = LocalDate.now().getYear();
+        wide(section, "Consultar calendário " + year, false, () -> showHolidayCalendar(year));
+        wide(section, "Consultar calendário " + (year+1), false, () -> showHolidayCalendar(year+1));
+        wide(section, "Configurar folga ou expediente por data", false, this::pickHolidayOverride);
+        add(section, label("Carnaval, emendas, vésperas e 19/12 não são folgas automáticas. Confirme o calendário com sua empresa. O retorno de almoço continua disponível se houver intervalo realmente iniciado.", 13, muted, false));
+    }
+
+    private void showHolidayCalendar(int year) {
+        Map<LocalDate,String> automatic=HolidayCalendar.holidays(year, true, true);
+        Map<LocalDate,String> dates=new TreeMap<>(HolidayCalendar.optional(year, store.maringaHolidays()));
+        dates.putAll(automatic);
+        for (String key : store.prefs.getAll().keySet()) {
+            if (!key.startsWith("holiday_override_")) continue;
+            try {
+                LocalDate date=LocalDate.parse(key.substring("holiday_override_".length()));
+                if (date.getYear()==year && !dates.containsKey(date)) dates.put(date,"Data personalizada");
+            } catch (java.time.format.DateTimeParseException ignored) {}
+        }
+        List<LocalDate> dayList=new ArrayList<>(dates.keySet());
+        String[] labels=new String[dayList.size()];
+        for (int i=0;i<dayList.size();i++) {
+            LocalDate d=dayList.get(i);
+            labels[i]=d.format(DateTimeFormatter.ofPattern("dd/MM", PT_BR))+" • "+dates.get(d)
+                    +"\n"+(store.workday(d)?"Expediente":"Sem expediente")
+                    +(automatic.containsKey(d)?"":" · data opcional");
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                .setTitle("Calendário de trabalho — "+year)
+                .setItems(labels,(d,w)->chooseHolidayOverride(dayList.get(w)))
+                .setNegativeButton("Fechar",null).show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void pickHolidayOverride() {
+        LocalDate today=LocalDate.now();
+        DatePickerDialog dialog=new DatePickerDialog(this,R.style.AppDialogTheme,
+                (v,y,m,d)->chooseHolidayOverride(LocalDate.of(y,m+1,d)),
+                today.getYear(),today.getMonthValue()-1,today.getDayOfMonth());
+        dialog.setButton(DialogInterface.BUTTON_POSITIVE,"Selecionar",dialog);
+        dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancelar",dialog);
+        dialog.show();
+        styleDialogButtons(dialog,false);
+    }
+
+    private void chooseHolidayOverride(LocalDate date) {
+        if (Hours.hasAny(store.read(date))) {
+            AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                    .setTitle("Meta preservada")
+                    .setMessage("Esta data já possui registros. Para proteger o histórico, sua classificação e meta não serão recalculadas.")
+                    .setPositiveButton("OK",null).show();
+            styleDialogButtons(dialog,false);
+            return;
+        }
+        String[] modes={"Calendário automático","Folga (meta zero)","Expediente (meta diária)"};
+        final int[] selected={store.holidayOverride(date)};
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme)
+                .setTitle(date.format(dateFormat))
+                .setSingleChoiceItems(modes,selected[0],(d,w)->selected[0]=w)
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton("Salvar",(d,w)->{
+                    if (store.setHolidayOverride(date,selected[0])) {
+                        ReminderReceiver.scheduleAll(this);
+                        toast("Calendário atualizado.");
+                    } else toast("Não foi possível alterar a data.");
+                }).show();
+        styleDialogButtons(dialog,false);
     }
 
     private String versionName() {

@@ -28,7 +28,11 @@ As notificações de teste usam o canal real e o mesmo código de entrega, com p
 
 Cabeçalho compacto, navegação com ícones nativos, timeline das quatro batidas, progresso de jornada e intervalo, Bento responsivo, registros compactos e resumo mensal. Calendário e seletor de horário usam contexto pt-BR. Snackbar ocupa espaço próprio, preservando o acesso à lista. Confirmações não bloqueantes: retorno pelo menos 15 minutos antes do intervalo configurado, saída com menos de metade da meta diária ou jornada zerada. O horário é capturado no toque e só gravado após confirmação; cancelar não altera os dados. Edições de retorno/saída também verificam essas condições. Nenhuma mudança no cálculo de horas nem no modo dev.
 
-## CI/CD (v0.1.6)
+## Calendário de feriados (v0.1.7)
+
+Perfil inicial nacional + Maringá/PR, com exceções por data, consulta anual e calendário offline. Dias sem expediente têm meta zero; lembretes de entrada/saída são omitidos. Metas existentes são preservadas. Veja [fontes, regras e limitações](docs/holidays.md).
+
+## CI/CD (v0.1.7)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -57,7 +61,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.6, versionCode 7. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.6. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.6; git push origin v0.1.6).
+Versão atual 0.1.7, versionCode 8. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.7. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.7; git push origin v0.1.7).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 
@@ -69,7 +73,7 @@ Android Studio, JDK 17, Android SDK 35 e Gradle 8.9. Execute: gradle testDebugUn
 
 ## Limitações e testes
 
-Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos, férias, feriados ou tolerâncias. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes definem tanto os dias úteis (meta diária e pendência) quanto os lembretes; registros feitos em dias não úteis têm meta zero e entram como saldo positivo (extra). CSV serve para conferência externa, não restauração. Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
+Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos, férias ou tolerâncias. Feriados nacionais e de Maringá são configuráveis. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes, feriados e exceções definem os dias úteis (meta diária e lembretes), preservando a meta de datas registradas; registros feitos em dias não úteis têm meta zero e entram como saldo positivo (extra). CSV serve para conferência externa, não restauração. Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
 
 Testes unitários cobrem jornada, horas extras, horário inválido, registros incompletos, previsão de saída, parcial e virada de dia. Teste manual no aparelho: registro na ordem, edição, exclusão, navegação entre datas, persistência, exportação, lembretes com tela bloqueada e após reiniciar. Build e lint devem ser confirmados pelo GitHub Actions; notificações precisam de validação no Android.
 
