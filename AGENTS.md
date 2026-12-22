@@ -1,0 +1,3 @@
+# Ponto Pessoal — UI rules
+
+Use Precision Design System snapshot 88769ca306a3aea355c0af76cfcdfac97915c2de, Craft Dark / Emerald / Mobile. Read docs/design-system.md before changing UI. Consume local generated precision_* resources; don't hardcode colors or edit generated XML. Keep 48dp touch targets, semantic status, contrast, visible focus, native typography scaling and tabular metrics. Use native Java and Android controls; do not introduce AppCompat solely for styling. Preserve existing storage keys, scheduling, Hours calculations, applicationId and signing identity. Update versionCode/versionName for releases; run unit tests and lint, and document manual visual/device verification. No runtime network dependencies.

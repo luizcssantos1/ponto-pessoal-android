@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#101820</color>
-    <color name="panel">#1D2A34</color>
-    <color name="fg">#F3F6FA</color>
-    <color name="muted">#B1C2CF</color>
-    <color name="accent">#86E3BC</color>
-    <color name="accent_selector">#2B7A5E</color>
+    <!-- Local compatibility aliases for the native Material dialogs. -->
+    <color name="bg">@color/precision_bg_canvas</color>
+    <color name="panel">@color/precision_bg_surface</color>
+    <color name="fg">@color/precision_text_primary</color>
+    <color name="muted">@color/precision_text_secondary</color>
+    <color name="accent">@color/precision_emerald_accent_text</color>
+    <color name="accent_selector">@color/precision_emerald_accent_hover</color>
 </resources>

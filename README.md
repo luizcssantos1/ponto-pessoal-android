@@ -14,7 +14,11 @@ MVP de controle pessoal de jornada, independente do sistema de ponto da empresa.
 - Meta inicial de 8h e lembretes de segunda a sexta, 08:30 e 18:00. Intervalo configurável de 1h30. A meta é congelada por dia no primeiro registro.
 - Armazenamento local em SharedPreferences. Não solicita internet nem localização.
 
-## CI/CD (v0.1.3)
+## Design System
+
+Interface Craft Dark / Emerald / Mobile, baseada no [Precision Design System](https://github.com/luizcssantos1/precision-design-system/tree/88769ca306a3aea355c0af76cfcdfac97915c2de). Recursos Android copiados e fixados localmente (sem dependência externa em runtime), tipografia tabular, cards e controles nativos. Veja [Design integration](docs/design-system.md).
+
+## CI/CD (v0.1.4)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -43,7 +47,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão inicial 0.1.3, versionCode 4. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.3. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.3; git push origin v0.1.3).
+Versão atual 0.1.4, versionCode 5. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.4. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.4; git push origin v0.1.4).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 

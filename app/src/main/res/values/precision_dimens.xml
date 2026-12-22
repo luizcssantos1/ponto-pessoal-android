@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from tokens/design.json. Do not edit. -->
+<resources>
+    <dimen name="precision_space_1">4dp</dimen>
+    <dimen name="precision_space_2">8dp</dimen>
+    <dimen name="precision_space_3">12dp</dimen>
+    <dimen name="precision_space_4">16dp</dimen>
+    <dimen name="precision_space_5">20dp</dimen>
+    <dimen name="precision_space_6">24dp</dimen>
+    <dimen name="precision_space_8">32dp</dimen>
+    <dimen name="precision_space_10">40dp</dimen>
+    <dimen name="precision_space_12">48dp</dimen>
+    <dimen name="precision_space_16">64dp</dimen>
+    <dimen name="precision_radius_xs">4dp</dimen>
+    <dimen name="precision_radius_sm">6dp</dimen>
+    <dimen name="precision_radius_md">10dp</dimen>
+    <dimen name="precision_radius_lg">16dp</dimen>
+    <dimen name="precision_radius_xl">20dp</dimen>
+    <dimen name="precision_text_xs">12sp</dimen>
+    <dimen name="precision_text_sm">14sp</dimen>
+    <dimen name="precision_text_base">16sp</dimen>
+    <dimen name="precision_text_lg">18sp</dimen>
+    <dimen name="precision_text_xl">20sp</dimen>
+    <dimen name="precision_text_2xl">24sp</dimen>
+    <dimen name="precision_text_3xl">32sp</dimen>
+    <dimen name="precision_text_4xl">40sp</dimen>
+    <dimen name="precision_touch_target">48dp</dimen>
+    <dimen name="precision_mobile_control_height">48dp</dimen>
+    <dimen name="precision_mobile_card_padding">16dp</dimen>
+    <dimen name="precision_mobile_grid_gap">12dp</dimen>
+</resources>

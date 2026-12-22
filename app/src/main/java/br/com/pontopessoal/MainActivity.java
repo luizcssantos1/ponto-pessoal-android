@@ -5,6 +5,10 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -39,9 +43,36 @@ public class MainActivity extends Activity {
     private Runnable snackbarUndo;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final int bg = 0xff101820, panel = 0xff1d2a34, surfaceAlt = 0xff273845;
-    private final int fg = 0xfff3f6fa, muted = 0xffb1c2cf, accent = 0xff86e3bc, danger = 0xffff8a80;
-    private final int badgeActiveBg = 0xff1e3d32, badgePendingBg = 0xff3f341c, badgePendingFg = 0xfff6c86e;
+    // Precision Design System: Craft Dark / Emerald / Mobile, pinned resources.
+    private int bg, panel, surfaceAlt, fg, muted, subtle, controlBorder, focusBorder;
+    private int accent, accentFill, accentHover, onAccent, accentSubtle, danger;
+    private int success, badgeActiveBg, badgePendingBg, badgePendingFg, hover;
+
+    private void loadDesignTokens() {
+        bg = getColor(R.color.precision_bg_canvas);
+        panel = getColor(R.color.precision_bg_surface);
+        surfaceAlt = getColor(R.color.precision_bg_elevated);
+        hover = getColor(R.color.precision_bg_hover);
+        fg = getColor(R.color.precision_text_primary);
+        muted = getColor(R.color.precision_text_secondary);
+        subtle = getColor(R.color.precision_border_subtle);
+        controlBorder = getColor(R.color.precision_border_control);
+        focusBorder = getColor(R.color.precision_emerald_border_focus);
+        accent = getColor(R.color.precision_emerald_accent_text);
+        accentFill = getColor(R.color.precision_emerald_accent_primary);
+        accentHover = getColor(R.color.precision_emerald_accent_hover);
+        accentSubtle = getColor(R.color.precision_emerald_accent_subtle);
+        onAccent = getColor(R.color.precision_emerald_text_on_accent);
+        danger = getColor(R.color.precision_status_danger);
+        success = getColor(R.color.precision_status_success);
+        badgeActiveBg = getColor(R.color.precision_status_success_bg);
+        badgePendingBg = getColor(R.color.precision_status_warning_bg);
+        badgePendingFg = getColor(R.color.precision_status_warning);
+    }
+
+    private int dimension(int id) { return getResources().getDimensionPixelSize(id); }
+
+    private int balanceColor(int minutes) { return minutes < 0 ? danger : minutes > 0 ? success : fg; }
 
     private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("EEE, dd 'de' MMMM", PT_BR);
     private final DateTimeFormatter monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", PT_BR);
@@ -67,6 +98,7 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        loadDesignTokens();
         store = new Store(this);
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
@@ -118,6 +150,7 @@ public class MainActivity extends Activity {
             int due = Hours.expectedReturn(p, store.lunchDuration());
             if (due >= 0) {
                 int left = due * 60 - LocalTime.now().toSecondOfDay();
+                lunchTimer.setTextColor(left < 0 ? badgePendingFg : fg);
                 long n = Math.abs((long) left);
                 lunchTimer.setText((left >= 0 ? "Retorno em " : "Intervalo excedido em ")
                         + String.format(Locale.ROOT, "%02d:%02d:%02d", n / 3600, (n / 60) % 60, n % 60));
@@ -135,6 +168,26 @@ public class MainActivity extends Activity {
         d.setColor(color);
         d.setCornerRadius(dp(r));
         return d;
+    }
+
+    private GradientDrawable bordered(int color, int radiusPx, int borderColor, int strokeWidth) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radiusPx);
+        if (strokeWidth > 0) d.setStroke(strokeWidth, borderColor);
+        return d;
+    }
+
+    private Drawable controlBackground(boolean primary, boolean selected) {
+        int radius = dimension(R.dimen.precision_radius_md);
+        int fill = primary ? accentFill : selected ? accentSubtle : surfaceAlt;
+        int border = primary ? accentFill : selected ? accent : controlBorder;
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{-android.R.attr.state_enabled}, bordered(surfaceAlt, radius, subtle, dp(1)));
+        states.addState(new int[]{android.R.attr.state_focused}, bordered(fill, radius, focusBorder, dp(2)));
+        states.addState(new int[]{android.R.attr.state_pressed}, bordered(primary ? accentHover : hover, radius, border, dp(1)));
+        states.addState(new int[]{}, bordered(fill, radius, border, dp(1)));
+        return new RippleDrawable(ColorStateList.valueOf(accentSubtle), states, null);
     }
 
     private LinearLayout vertical() {
@@ -155,7 +208,14 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    private TextView metric(String s, int size, int color) {
+        TextView t = label(s, size, color, true);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setFontFeatureSettings("tnum");
         return t;
     }
 
@@ -170,8 +230,9 @@ public class MainActivity extends Activity {
 
     private LinearLayout card() {
         LinearLayout l = vertical();
-        l.setBackground(shape(panel, 18));
-        l.setPadding(dp(16), dp(15), dp(16), dp(15));
+        l.setBackground(bordered(panel, dimension(R.dimen.precision_radius_lg), subtle, dp(1)));
+        int padding = dimension(R.dimen.precision_mobile_card_padding);
+        l.setPadding(padding, padding, padding, padding);
         add(body, l);
         gap(body, 12);
         return l;
@@ -181,19 +242,33 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
-        b.setTextColor(primary ? bg : fg);
+        b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{muted, primary ? onAccent : fg}));
         b.setTextSize(14);
-        b.setBackground(shape(primary ? accent : 0xff344753, 12));
-        b.setMinHeight(dp(48));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setBackgroundTintList(null);
+        b.setStateListAnimator(null);
+        b.setBackground(controlBackground(primary, false));
+        b.setMinHeight(dimension(R.dimen.precision_touch_target));
+        b.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        b.setMinWidth(dimension(R.dimen.precision_touch_target));
+        b.setMinimumWidth(dimension(R.dimen.precision_touch_target));
         b.setPadding(dp(12), dp(8), dp(12), dp(8));
         b.setOnClickListener(v -> r.run());
+        return b;
+    }
+
+    private Button selectionButton(String title, boolean selected, Runnable action) {
+        Button b = button(title, false, action);
+        b.setBackground(controlBackground(false, selected));
+        b.setTextColor(selected ? accent : fg);
+        b.setSelected(selected);
         return b;
     }
 
     private void setButtonEnabled(Button b, boolean enabled) {
         b.setEnabled(enabled);
         b.setClickable(enabled);
-        b.setAlpha(enabled ? 1f : 0.35f);
+        b.setAlpha(enabled ? 1f : 0.65f);
     }
 
     private Button wide(LinearLayout l, String s, boolean primary, Runnable r) {
@@ -205,7 +280,7 @@ public class MainActivity extends Activity {
 
     private void weighted(LinearLayout l, View v) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-        lp.setMargins(dp(3), 0, dp(3), 0);
+        lp.setMargins(dp(4), 0, dp(4), 0);
         l.addView(v, lp);
     }
 
@@ -260,9 +335,9 @@ public class MainActivity extends Activity {
         LinearLayout root = vertical();
         root.setBackgroundColor(bg);
         root.setPadding(dp(16), dp(12), dp(16), dp(12));
-        add(root, label("Ponto Pessoal", 25, fg, true));
-        gap(root, 3);
-        add(root, label("Seu controle de jornada", 13, muted, false));
+        add(root, label("Ponto Pessoal", 24, fg, true));
+        gap(root, 4);
+        add(root, label("Seu controle de jornada", 14, muted, false));
         gap(root, 12);
 
         FrameLayout contentFrame = new FrameLayout(this);
@@ -273,14 +348,15 @@ public class MainActivity extends Activity {
         contentFrame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         snackbarView = horizontal();
-        snackbarView.setBackground(shape(surfaceAlt, 12));
-        snackbarView.setPadding(dp(14), dp(10), dp(10), dp(10));
-        snackbarView.setElevation(dp(6));
+        snackbarView.setBackground(bordered(surfaceAlt, dimension(R.dimen.precision_radius_md), controlBorder, dp(1)));
+        snackbarView.setPadding(dp(16), dp(8), dp(8), dp(8));
         snackbarView.setVisibility(View.GONE);
         snackbarMessage = label("", 14, fg, false);
         snackbarView.addView(snackbarMessage, new LinearLayout.LayoutParams(0, -2, 1));
         snackbarAction = label("Desfazer", 14, accent, true);
-        snackbarAction.setPadding(dp(12), dp(8), dp(8), dp(8));
+        snackbarAction.setPadding(dp(12), dp(8), dp(12), dp(8));
+        snackbarAction.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        snackbarAction.setGravity(Gravity.CENTER);
         snackbarAction.setClickable(true);
         snackbarAction.setFocusable(true);
         snackbarView.addView(snackbarAction, new LinearLayout.LayoutParams(-2, -2));
@@ -292,7 +368,7 @@ public class MainActivity extends Activity {
 
         LinearLayout nav = horizontal();
         for (String p : new String[]{"Hoje", "Histórico", "Ajustes"}) {
-            weighted(nav, button(p, p.equals(page), () -> {
+            weighted(nav, selectionButton(p, p.equals(page), () -> {
                 clearSnackbar();
                 page = p;
                 if (p.equals("Hoje")) date = LocalDate.now();
@@ -340,10 +416,10 @@ public class MainActivity extends Activity {
         bar.addView(nextDay);
 
         add(header, bar);
-        gap(header, 10);
+        gap(header, 12);
 
         if (isToday) {
-            clock = label("", 40, fg, true);
+            clock = metric("", 40, fg);
             clock.setGravity(Gravity.CENTER);
             add(header, clock);
         } else {
@@ -384,8 +460,9 @@ public class MainActivity extends Activity {
             add(lunch, label("Intervalo de almoço", 18, fg, true));
             int due = Hours.expectedReturn(p, store.lunchDuration());
             if (due >= 0) {
-                add(lunch, label("Retorno previsto: " + Hours.clock(due), 20, accent, true));
-                lunchTimer = label("", 26, fg, true);
+                add(lunch, label("Retorno previsto", 14, muted, false));
+                add(lunch, metric(Hours.clock(due), 24, accent));
+                lunchTimer = metric("", 24, fg);
                 add(lunch, lunchTimer);
             } else {
                 add(lunch, label("Retorno fora do dia: ajuste o registro.", 14, muted, false));
@@ -394,7 +471,7 @@ public class MainActivity extends Activity {
 
         LinearLayout stats = card();
         add(stats, label("Horas trabalhadas", 13, muted, false));
-        worked = label("", 30, (!isWorkday && !hasAny) ? muted : accent, true);
+        worked = metric("", 32, (!isWorkday && !hasAny) ? muted : fg);
         add(stats, worked);
 
         int target = store.dayTarget(date);
@@ -405,13 +482,19 @@ public class MainActivity extends Activity {
 
         int total = Hours.worked(p);
         if (total >= 0) {
-            add(stats, label("Saldo do dia: " + Hours.balance(total - target), 16, fg, true));
+            add(stats, label("Saldo do dia", 14, muted, false));
+            add(stats, metric(Hours.balance(total - target), 18, balanceColor(total - target)));
         } else if (target > 0) {
             int out = Hours.expectedExit(p, target);
-            if (out >= 0) add(stats, label("Saída prevista: " + Hours.clock(out), 16, fg, true));
+            if (out >= 0) {
+                add(stats, label("Saída prevista", 14, muted, false));
+                add(stats, metric(Hours.clock(out), 20, accent));
+            }
         }
         gap(stats, 8);
-        add(stats, label("Banco de horas registrado: " + Hours.balance(balance(null)), 15, fg, true));
+        add(stats, label("Banco de horas registrado", 14, muted, false));
+        int bank = balance(null);
+        add(stats, metric(Hours.balance(bank), 20, balanceColor(bank)));
 
         LinearLayout punches = card();
         add(punches, label("Registros do dia", 18, fg, true));
@@ -421,9 +504,11 @@ public class MainActivity extends Activity {
             LinearLayout row = horizontal();
             LinearLayout left = vertical();
             add(left, label(Hours.LABELS[i], 14, muted, false));
-            add(left, label(Hours.clock(p[i]), 22, fg, true));
+            add(left, metric(Hours.clock(p[i]), 20, p[i] < 0 ? muted : fg));
             row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(button(p[i] < 0 ? "Adicionar" : "Editar", false, () -> pickSlot(slot)));
+            Button edit = button(p[i] < 0 ? "Adicionar" : "Editar", false, () -> pickSlot(slot));
+            edit.setContentDescription((p[i] < 0 ? "Adicionar " : "Editar ") + Hours.LABELS[i]);
+            row.addView(edit);
             add(punches, row);
             gap(punches, 8);
         }
@@ -568,7 +653,8 @@ public class MainActivity extends Activity {
         add(c, bar);
         gap(c, 8);
         add(c, label("Saldo do mês", 14, muted, false));
-        add(c, label(Hours.balance(balance(month)), 30, accent, true));
+        int monthBalance = balance(month);
+        add(c, metric(Hours.balance(monthBalance), 32, balanceColor(monthBalance)));
 
         int total = 0, complete = 0, pending = 0;
         for (LocalDate d : store.dates()) {
@@ -603,7 +689,12 @@ public class MainActivity extends Activity {
         });
 
         if (complete + pending == 0) {
-            add(body, label("Nenhum registro neste mês.", 15, muted, false));
+            LinearLayout empty = card();
+            add(empty, label("Nenhum registro neste mês", 18, fg, true));
+            gap(empty, 8);
+            add(empty, label("Escolha outra data ou registre sua jornada na tela Hoje.", 14, muted, false));
+            gap(empty, 12);
+            wide(empty, "Voltar para hoje", false, () -> { date = LocalDate.now(); page = "Hoje"; show(); });
             return;
         }
         for (LocalDate d : store.dates()) {
@@ -612,9 +703,9 @@ public class MainActivity extends Activity {
                 int[] p = store.read(d);
                 int w = Hours.worked(p);
                 add(entry, label(d.format(dateFormat), 16, fg, true));
-                add(entry, label(String.join("  ·  ", Hours.clock(p[0]), Hours.clock(p[1]), Hours.clock(p[2]), Hours.clock(p[3])), 15, muted, false));
-                add(entry, label(w < 0 ? "Registro incompleto" : Hours.duration(w) + "   |   " + Hours.balance(w - store.dayTarget(d)), 16, accent, true));
-                gap(entry, 6);
+                add(entry, metric(String.join("  ·  ", Hours.clock(p[0]), Hours.clock(p[1]), Hours.clock(p[2]), Hours.clock(p[3])), 14, muted));
+                add(entry, label(w < 0 ? "Registro incompleto" : Hours.duration(w) + "   |   " + Hours.balance(w - store.dayTarget(d)), 16, w < 0 ? badgePendingFg : balanceColor(w - store.dayTarget(d)), true));
+                gap(entry, 8);
                 wide(entry, "Ver / editar", false, () -> {
                     date = d;
                     page = "Hoje";
@@ -626,9 +717,9 @@ public class MainActivity extends Activity {
 
     private TextView permissionRow(LinearLayout parent, String title, Runnable onClick) {
         LinearLayout row = horizontal();
-        row.setBackground(shape(0xff344753, 12));
-        row.setMinimumHeight(dp(48));
-        row.setPadding(dp(14), dp(10), dp(12), dp(10));
+        row.setBackground(controlBackground(false, false));
+        row.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> onClick.run());
@@ -637,7 +728,7 @@ public class MainActivity extends Activity {
         row.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView badge = label("", 12, fg, true);
-        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        badge.setPadding(dp(8), dp(4), dp(8), dp(4));
         row.addView(badge, new LinearLayout.LayoutParams(-2, -2));
 
         add(parent, row);
@@ -663,7 +754,7 @@ public class MainActivity extends Activity {
     private void updateBadge(TextView badge, boolean active) {
         if (badge == null) return;
         badge.setText(active ? "Ativo" : "Pendente");
-        badge.setTextColor(active ? accent : badgePendingFg);
+        badge.setTextColor(active ? success : badgePendingFg);
         badge.setBackground(shape(active ? badgeActiveBg : badgePendingBg, 999));
     }
 
@@ -715,25 +806,34 @@ public class MainActivity extends Activity {
                     }, null));
         }
 
-        LinearLayout days = horizontal();
-        String[] names = {"S", "T", "Q", "Q", "S", "S", "D"};
-        for (int i = 0; i < 7; i++) {
-            final int mask = 1 << i;
-            boolean on = (store.prefs.getInt("days", 31) & mask) != 0;
-            weighted(days, button(names[i], on, () -> {
-                store.prefs.edit().putInt("days", store.prefs.getInt("days", 31) ^ mask).apply();
-                ReminderReceiver.scheduleAll(this);
-                show();
-            }));
+        add(c, label("Dias úteis e lembretes", 14, muted, false));
+        gap(c, 8);
+        String[] names = {"Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"};
+        String[] fullNames = {"Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"};
+        // Two rows preserve 48dp targets even on small screens.
+        for (int start = 0; start < 7; start += 4) {
+            LinearLayout days = horizontal();
+            for (int i = start; i < Math.min(start + 4, 7); i++) {
+                final int mask = 1 << i;
+                boolean on = (store.prefs.getInt("days", 31) & mask) != 0;
+                Button day = selectionButton(names[i], on, () -> {
+                    store.prefs.edit().putInt("days", store.prefs.getInt("days", 31) ^ mask).apply();
+                    ReminderReceiver.scheduleAll(this);
+                    show();
+                });
+                day.setContentDescription(fullNames[i] + (on ? ", selecionado" : ", não selecionado"));
+                weighted(days, day);
+            }
+            add(c, days);
+            gap(c, 8);
         }
-        add(c, label("Dias úteis e lembretes (seg a dom)", 13, muted, false));
-        add(c, days);
 
         LinearLayout reminders = card();
         add(reminders, label("Notificações", 18, fg, true));
         Switch sw = new Switch(this);
         sw.setText("Lembretes de ponto");
         sw.setTextColor(fg);
+        sw.setMinimumHeight(dimension(R.dimen.precision_touch_target));
         sw.setChecked(store.reminders());
         sw.setOnCheckedChangeListener((v, on) -> {
             store.prefs.edit().putBoolean("reminders", on).apply();
