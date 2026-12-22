@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private LocalDate date = LocalDate.now();
     private YearMonth month = YearMonth.now();
     private String page = "Hoje";
+    private String settingsSection = "";
     private LinearLayout body;
     private TextView clock, worked, lunchTimer, lunchCaption, workProgressCaption;
     private ProgressBar workProgress, lunchProgress;
@@ -121,6 +122,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         ReminderReceiver.channel(this);
+        LeaveReminder.channel(this);
         show();
         if (!store.prefs.getBoolean("asked_notifications", false)) {
             store.prefs.edit().putBoolean("asked_notifications", true).apply();
@@ -334,9 +336,9 @@ public class MainActivity extends Activity {
         bar.setMax(100);
         bar.setProgress(0);
         bar.setProgressTintList(ColorStateList.valueOf(accentFill));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(surfaceAlt));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(controlBorder));
         bar.setContentDescription(description);
-        parent.addView(bar, new LinearLayout.LayoutParams(-1, dp(8)));
+        parent.addView(bar, new LinearLayout.LayoutParams(-1, dimension(R.dimen.precision_space_2)));
         return bar;
     }
 
@@ -345,10 +347,10 @@ public class MainActivity extends Activity {
         if (config.screenWidthDp >= 360 && config.fontScale <= 1.15f) {
             LinearLayout row = horizontal();
             row.setGravity(Gravity.TOP);
-            LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1);
-            a.setMarginEnd(dp(8));
+            LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -1, 1);
+            a.setMarginEnd(dimension(R.dimen.precision_mobile_grid_gap));
             row.addView(first, a);
-            row.addView(second, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(second, new LinearLayout.LayoutParams(0, -1, 1));
             add(body, row);
         } else {
             add(body, first);
@@ -377,12 +379,30 @@ public class MainActivity extends Activity {
         LinearLayout row = horizontal();
         row.setGravity(Gravity.TOP);
         int next = JourneyUi.nextSlot(punches);
+        FrameLayout frame = new FrameLayout(this);
+        View connectors = new View(this) {
+            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                paint.setStrokeWidth(dp(2));
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                for (int i=0;i<3;i++) {
+                    paint.setColor(punches[i]>=0 && punches[i+1]>=0 ? success : controlBorder);
+                    canvas.drawLine(getWidth()*(i+0.5f)/4f,dp(14),getWidth()*(i+1.5f)/4f,dp(14),paint);
+                }
+            }
+        };
+        connectors.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(connectors, new FrameLayout.LayoutParams(-1, dp(28)));
         for (int i = 0; i < 4; i++) {
             LinearLayout step = vertical();
             step.setGravity(Gravity.CENTER);
             boolean done = punches[i] >= 0;
             int color = done ? success : i == next ? accent : muted;
             TextView marker = badge(done ? "✓" : String.valueOf(i + 1), color, done ? badgeActiveBg : surfaceAlt);
+            marker.setPadding(dp(4), 0, dp(4), 0);
+            marker.setMinWidth(dp(28));
+            marker.setMinHeight(dp(28));
             step.addView(marker, new LinearLayout.LayoutParams(-2, -2));
             gap(step, 4);
             TextView name = label(shortNames[i], 12, muted, false);
@@ -398,7 +418,8 @@ public class MainActivity extends Activity {
             value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(step, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        add(parent, row);
+        frame.addView(row, new FrameLayout.LayoutParams(-1, -2));
+        add(parent, frame);
     }
 
     private Button button(String s, boolean primary, Runnable r) {
@@ -487,6 +508,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onBackPressed() {
+        if (page.equals("Ajustes") && !settingsSection.isEmpty()) openSettings("");
+        else super.onBackPressed();
+    }
+
     private void show() {
         clock = null;
         worked = null;
@@ -503,7 +529,7 @@ public class MainActivity extends Activity {
 
         LinearLayout root = vertical();
         root.setBackgroundColor(bg);
-        root.setPadding(dp(16), dp(8), dp(16), dp(8));
+        root.setPadding(dimension(R.dimen.precision_space_4),dimension(R.dimen.precision_space_2),dimension(R.dimen.precision_space_4),dimension(R.dimen.precision_space_2));
         LinearLayout top = horizontal();
         ImageView logo = new ImageView(this);
         logo.setImageDrawable(icon(R.drawable.ui_clock, accent, 24));
@@ -514,10 +540,10 @@ public class MainActivity extends Activity {
         LinearLayout titles = vertical();
         titles.setPadding(dp(12), 0, dp(4), 0);
         add(titles, label("Ponto Pessoal", 20, fg, true));
-        add(titles, label(page.equals("Hoje") ? date.format(dateFormat) : page, 12, muted, false));
+        add(titles, label(page.equals("Hoje") ? "Controle de jornada" : page, 12, muted, false));
         top.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(iconButton(R.drawable.ui_bell, "Configurações de notificações", () -> {
-            clearSnackbar(); page = "Ajustes"; show();
+            clearSnackbar(); openSettings("Notificações");
         }));
         add(root, top);
         gap(root, 8);
@@ -551,6 +577,7 @@ public class MainActivity extends Activity {
             weighted(nav, navButton(p, icons[i], () -> {
                 clearSnackbar();
                 page = p;
+                settingsSection = "";
                 if (p.equals("Hoje")) date = LocalDate.now();
                 show();
             }));
@@ -715,6 +742,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (!store.save(targetDate, updated)) { toast("Não foi possível salvar."); return; }
+            if (primaryPunchButton != null) primaryPunchButton.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
             primaryLockUntil = SystemClock.elapsedRealtime() + PRIMARY_DEBOUNCE_MS;
             snackbarText = Hours.LABELS[slot] + " registrada às " + Hours.clock(minutes);
             snackbarUntil = SystemClock.elapsedRealtime() + SNACKBAR_DURATION_MS;
@@ -866,8 +894,6 @@ public class MainActivity extends Activity {
         }
         add(c, label("Saldo do mês", 13, muted, false));
         add(c, metric(Hours.balance(monthBalance), 32, balanceColor(monthBalance)));
-        gap(c, 8);
-        add(c, label(Hours.monthSummary(total, complete, pending), 13, muted, false));
         gap(c, 12);
         wide(c, "Exportar todos os registros (CSV)", false, this::export);
         wide(c, "Escolher uma data", false, () -> {
@@ -979,6 +1005,88 @@ public class MainActivity extends Activity {
     }
 
     private void settings() {
+        if (settingsSection.isEmpty()) {
+            LinearLayout menu = card();
+            add(menu, label("Ajustes", 20, fg, true));
+            gap(menu, 8);
+            category(menu, "Jornada de trabalho", "Meta diária, horários e almoço", R.drawable.ui_clock);
+            category(menu, "Calendário de trabalho", "Maringá — PR · feriados e folgas", R.drawable.ui_calendar);
+            category(menu, "Lançamentos de folga", store.pendingLeaveLaunches().size() + " pendências · agendamentos e histórico", R.drawable.ui_clipboard);
+            category(menu, "Notificações", "Lembretes e permissões", R.drawable.ui_bell);
+            category(menu, "Dados e privacidade", "Exportação e armazenamento local", R.drawable.ui_shield);
+            category(menu, "Sobre o aplicativo", "Versão " + versionName(), R.drawable.ui_info);
+            if (devUnlocked || DevNotifications.enabled(this)) category(menu, "Modo desenvolvedor", "Ferramentas internas de QA", R.drawable.ui_settings);
+            versionFooter();
+            return;
+        }
+        LinearLayout back = horizontal();
+        back.addView(iconButton(R.drawable.ui_left, "Voltar para Ajustes", () -> openSettings("")));
+        back.addView(label(settingsSection, 16, fg, true), new LinearLayout.LayoutParams(0,-2,1));
+        add(body, back);
+        gap(body, 8);
+        switch (settingsSection) {
+            case "Jornada de trabalho": journeySettings(); break;
+            case "Calendário de trabalho": holidaySettings(); break;
+            case "Lançamentos de folga":
+                LinearLayout leaves = card();
+                add(leaves, label("Configure a folga e confirme após registrar no sistema da empresa.",14,muted,false));
+                gap(leaves,8);
+                wide(leaves,"Cadastrar folga",true,this::pickHolidayOverride);
+                wide(leaves,"Consultar lançamentos",false,this::showLeaveLaunches);
+                break;
+            case "Notificações": notificationSettings(); break;
+            case "Dados e privacidade": privacySettings(); break;
+            case "Sobre o aplicativo":
+                LinearLayout about=card();
+                add(about,iconLabel("Ponto Pessoal",R.drawable.ui_clock,fg,18));
+                gap(about,8);
+                add(about,label("Controle pessoal de jornada offline. Não substitui o sistema oficial da empresa.",14,muted,false));
+                versionFooter();
+                break;
+            case "Modo desenvolvedor":
+                if (devUnlocked || DevNotifications.enabled(this)) developerSettings();
+                else openSettings("");
+                break;
+            default: openSettings("");
+        }
+    }
+
+    private void openSettings(String section) {
+        settingsSection=section;
+        page="Ajustes";
+        show();
+    }
+
+    private void category(LinearLayout parent,String title,String description,int resource) {
+        LinearLayout row=horizontal();
+        row.setBackground(quietBackground(false));
+        row.setPadding(dp(8),dp(12),dp(8),dp(12));
+        row.setMinimumHeight(dp(64));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(title+". "+description);
+        row.setOnClickListener(v -> openSettings(title));
+        ImageView glyph=new ImageView(this);
+        glyph.setImageDrawable(icon(resource,accent,22));
+        glyph.setScaleType(ImageView.ScaleType.CENTER);
+        glyph.setBackground(shape(surfaceAlt,10));
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(glyph,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        LinearLayout text=vertical();
+        text.setPadding(dp(12),0,dp(8),0);
+        text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        add(text,label(title,16,fg,true));
+        add(text,label(description,12,muted,false));
+        row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView chevron=new ImageView(this);
+        chevron.setImageDrawable(icon(R.drawable.ui_right,muted,20));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        add(parent,row);
+        divider(parent);
+    }
+
+    private void journeySettings() {
         LinearLayout c = card();
         add(c, label("Jornada padrão", 18, fg, true));
         add(c, label("A meta é fixada para cada dia útil ao registrar o primeiro ponto.", 13, muted, false));
@@ -1043,12 +1151,13 @@ public class MainActivity extends Activity {
             gap(c, 8);
         }
 
-        holidaySettings();
+    }
 
+    private void notificationSettings() {
         LinearLayout reminders = card();
         add(reminders, label("Notificações", 18, fg, true));
         Switch sw = new Switch(this);
-        sw.setText("Lembretes de ponto");
+        sw.setText(R.string.reminders_toggle);
         sw.setTextColor(fg);
         sw.setMinimumHeight(dimension(R.dimen.precision_touch_target));
         sw.setChecked(store.reminders());
@@ -1074,10 +1183,17 @@ public class MainActivity extends Activity {
 
         add(reminders, label("Sem permissão de alarmes exatos, os lembretes podem atrasar. O Android também pode restringir avisos em segundo plano.", 13, muted, false));
 
+    }
+
+    private void privacySettings() {
         LinearLayout data = card();
         add(data, label("Privacidade", 18, fg, true));
         add(data, label("Os registros são guardados somente neste dispositivo. Exporte o CSV antes de desinstalar. Não substitui o ponto oficial.", 14, muted, false));
-        developerSettings();
+        gap(data,8);
+        wide(data,"Exportar todos os registros (CSV)",false,this::export);
+    }
+
+    private void versionFooter() {
         TextView version = label("Ponto Pessoal • versão " + versionName(), 12, muted, false);
         version.setGravity(Gravity.CENTER);
         version.setMinimumHeight(dimension(R.dimen.precision_touch_target));
@@ -1089,8 +1205,7 @@ public class MainActivity extends Activity {
                 versionTaps = 0;
                 devUnlocked = true;
                 toast("Opções de desenvolvedor disponíveis em Ajustes.");
-                show();
-                if (devStatus != null) devStatus.post(() -> devStatus.requestRectangleOnScreen(new android.graphics.Rect(0, 0, devStatus.getWidth(), devStatus.getHeight())));
+                openSettings("Modo desenvolvedor");
             }
         });
         add(body, version);
@@ -1104,7 +1219,7 @@ public class MainActivity extends Activity {
         add(section, label("Calendário offline. Feriados sem expediente têm meta zero e não geram lembretes de entrada/saída. Metas já registradas são preservadas.", 13, muted, false));
         gap(section, 8);
         Switch national = new Switch(this);
-        national.setText("Feriados nacionais");
+        national.setText(R.string.national_holidays);
         national.setTextColor(fg);
         national.setMinimumHeight(dimension(R.dimen.precision_touch_target));
         national.setChecked(store.nationalHolidays());
@@ -1114,7 +1229,7 @@ public class MainActivity extends Activity {
         });
         add(section, national);
         Switch local = new Switch(this);
-        local.setText("Feriados municipais de Maringá");
+        local.setText(R.string.maringa_holidays);
         local.setTextColor(fg);
         local.setMinimumHeight(dimension(R.dimen.precision_touch_target));
         local.setChecked(store.maringaHolidays());
@@ -1279,13 +1394,14 @@ public class MainActivity extends Activity {
         LinearLayout dev = card();
         add(dev, label("Modo desenvolvedor", 18, fg, true));
         Switch toggle = new Switch(this);
-        toggle.setText("Ativar ferramentas de teste");
+        toggle.setText(R.string.dev_toggle);
         toggle.setTextColor(fg);
         toggle.setMinimumHeight(dimension(R.dimen.precision_touch_target));
         toggle.setChecked(enabled);
         toggle.setOnCheckedChangeListener((view, checked) -> {
             DevNotifications.setEnabled(this, checked);
             devUnlocked = false;
+            if (!checked) settingsSection="";
             show();
         });
         add(dev, toggle);
@@ -1297,7 +1413,7 @@ public class MainActivity extends Activity {
         add(dev, devStatus);
         gap(dev, 8);
         Spinner type = new Spinner(this);
-        String[] choices = {"Entrada", "Retorno do almoço", "Saída"};
+        String[] choices = {"Entrada", "Retorno do almoço", "Saída", "Lançamento de folga"};
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         type.setAdapter(adapter);
@@ -1326,6 +1442,14 @@ public class MainActivity extends Activity {
                 notificationPermission();
             }
         });
+        wide(dev,"Configurar canal de lançamentos de folga",false,() -> {
+            LeaveReminder.channel(this);
+            try {
+                startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName())
+                    .putExtra(Settings.EXTRA_CHANNEL_ID,LeaveReminder.CHANNEL));
+            } catch (Exception e) { notificationPermission(); }
+        });
         add(dev, label("Para testar em segundo plano, agende e bloqueie a tela. Alarmes aproximados e restrições de bateria podem atrasar a entrega. Não force a parada do app.", 13, muted, false));
         refreshDevStatus();
     }
@@ -1334,6 +1458,7 @@ public class MainActivity extends Activity {
         if (devStatus == null) return;
         String text = "Notificações: " + (notificationsGranted() ? "permitidas" : "bloqueadas")
                 + "\nCanal de lembretes: " + (ReminderReceiver.channelEnabled(this) ? "ativo" : "bloqueado")
+                + "\nCanal de folgas: " + (LeaveReminder.channelEnabled(this) ? "ativo" : "bloqueado")
                 + "\nAlarmes exatos: " + (exactAlarmsGranted() ? "permitidos" : "não permitidos")
                 + "\n\n" + DevNotifications.status(this);
         if (!text.contentEquals(devStatus.getText())) devStatus.setText(text);

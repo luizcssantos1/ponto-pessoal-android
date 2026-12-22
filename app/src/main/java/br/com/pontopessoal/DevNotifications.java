@@ -21,7 +21,7 @@ final class DevNotifications {
     static boolean enabled(Context c) { return prefs(c).getBoolean("enabled", false); }
 
     static void setEnabled(Context c, boolean enabled) {
-        prefs(c).edit().putBoolean("enabled", enabled).commit();
+        prefs(c).edit().putBoolean("enabled", enabled).apply();
         if (!enabled) cancel(c, "Modo desenvolvedor desativado.");
     }
 
@@ -36,20 +36,24 @@ final class DevNotifications {
             c.getSystemService(AlarmManager.class).cancel(pending);
             pending.cancel();
         }
-        prefs(c).edit().remove("token").remove("due").commit();
+        prefs(c).edit().remove("token").remove("due").apply();
     }
 
     static void cancel(Context c, String message) {
         cancelAlarm(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        for (int slot : new int[]{0, 2, 3}) nm.cancel(DevTestPolicy.notificationId(slot));
+        for (int slot : new int[]{0, 2, 3, DevTestPolicy.LEAVE}) nm.cancel(DevTestPolicy.notificationId(slot));
         prefs(c).edit().putString("status", message).apply();
+    }
+
+    private static String postTest(Context c,int slot) {
+        return slot == DevTestPolicy.LEAVE ? LeaveReminder.postTest(c) : ReminderReceiver.postNotification(c,slot,true);
     }
 
     static void sendNow(Context c, int slot) {
         if (!enabled(c) || !DevTestPolicy.validSlot(slot)) return;
         cancelAlarm(c);
-        prefs(c).edit().putString("status", Hours.LABELS[slot] + ": " + ReminderReceiver.postNotification(c, slot, true)).apply();
+        prefs(c).edit().putString("status", DevTestPolicy.label(slot) + ": " + postTest(c, slot)).apply();
     }
 
     static void schedule(Context c, int slot) {
@@ -63,7 +67,7 @@ final class DevNotifications {
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         // Persist the guard before scheduling so cancelled/stale broadcasts cannot send.
         if (!prefs(c).edit().putString("token", token).putLong("due", due)
-                .putString("status", Hours.LABELS[slot] + ": teste agendado.").commit()) {
+                .putString("status", DevTestPolicy.label(slot) + ": teste agendado.").commit()) {
             pending.cancel();
             prefs(c).edit().putString("status", "Não foi possível salvar o agendamento de teste.").apply();
             return;
@@ -80,7 +84,7 @@ final class DevNotifications {
             } else {
                 alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, pending);
             }
-            prefs(c).edit().putString("status", Hours.LABELS[slot] + ": agendado para cerca de 30 s (" +
+            prefs(c).edit().putString("status", DevTestPolicy.label(slot) + ": agendado para cerca de 30 s (" +
                     (exact ? "alarme exato" : "alarme aproximado; pode atrasar") + ").").apply();
         } catch (RuntimeException e) {
             cancelAlarm(c);
@@ -95,7 +99,7 @@ final class DevNotifications {
         if (!DevTestPolicy.accepts(enabled(c), prefs(c).getString("token", null), token, slot)) return;
         // Consume the pending token before sending; a duplicate or stale broadcast is ignored.
         if (!prefs(c).edit().remove("token").remove("due").commit()) return;
-        prefs(c).edit().putString("status", Hours.LABELS[slot] + ": " + ReminderReceiver.postNotification(c, slot, true)).apply();
+        prefs(c).edit().putString("status", DevTestPolicy.label(slot) + ": " + postTest(c, slot)).apply();
     }
 
     static String status(Context c) {

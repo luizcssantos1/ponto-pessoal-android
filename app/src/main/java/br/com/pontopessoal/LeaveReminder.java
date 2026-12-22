@@ -12,7 +12,7 @@ import java.util.*;
 public final class LeaveReminder extends BroadcastReceiver {
     private static final int ALARM_ID=9400, OPEN_ID=9401, NOTICE_ID=9402;
     private static final String ACTION="br.com.pontopessoal.LEAVE_FOLLOWUP";
-    private static final String CHANNEL="ponto_folgas";
+    static final String CHANNEL="ponto_folgas";
     private static final String LAST_ATTEMPT="leave_followup_last_attempt";
 
     private static PendingIntent alarm(Context c) {
@@ -50,26 +50,42 @@ public final class LeaveReminder extends BroadcastReceiver {
         if (s.reminders() && !due.isEmpty() && !today.equals(lastAttempt(s))) {
             // Save attempt before notifying to avoid duplicate broadcasts after process restart.
             // If permission is blocked, the task remains visible and retries on the next day.
-            if (s.prefs.edit().putString(LAST_ATTEMPT,today.toString()).commit()) post(c,due);
+            if (s.prefs.edit().putString(LAST_ATTEMPT,today.toString()).commit()) post(c,due,false);
         }
         schedule(c);
     }
 
-    private static void post(Context c,List<LocalDate> due) {
+    static void channel(Context c) {
+        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"Lançamentos de folga",NotificationManager.IMPORTANCE_HIGH));
+    }
+
+    static boolean channelEnabled(Context c) {
+        NotificationChannel channel=c.getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL);
+        return channel!=null && channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+    }
+
+    static String postTest(Context c) {
+        return post(c,Collections.singletonList(LocalDate.now().minusDays(1)),true);
+    }
+
+    private static String post(Context c,List<LocalDate> due,boolean test) {
         NotificationManager nm=c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Lançamentos de folga",NotificationManager.IMPORTANCE_HIGH));
-        if (Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return;
-        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE) return;
+        channel(c);
+        if (Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return "Bloqueado: permissão de notificação.";
+        if (!nm.areNotificationsEnabled() || !channelEnabled(c)) return "Bloqueado: notificações ou canal de folgas desativado.";
         Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap=PendingIntent.getActivity(c,OPEN_ID,open,PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         DateTimeFormatter format=DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.forLanguageTag("pt-BR"));
         String summary=due.size()==1 ? "Folga de "+due.get(0).format(format)+" pendente." : due.size()+" folgas pendentes de lançamento.";
-        StringBuilder details=new StringBuilder("Lance no sistema da empresa e confirme no Ponto Pessoal.");
+        StringBuilder details=new StringBuilder(test ? "Simulação: nenhuma folga ou pendência foi alterada." : "Lance no sistema da empresa e confirme no Ponto Pessoal.");
         for (LocalDate d:due) details.append("\n• ").append(d.format(format));
         Notification n=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_clock)
-                .setContentTitle("Lançar folga na empresa").setContentText(summary)
+                .setContentTitle(test ? "[TESTE] Lançar folga na empresa" : "Lançar folga na empresa").setContentText(test ? "Simulação de lançamento de folga." : summary)
                 .setStyle(new Notification.BigTextStyle().bigText(details.toString()))
                 .setContentIntent(tap).setAutoCancel(true).build();
-        try { nm.notify(NOTICE_ID,n); } catch (SecurityException ignored) {}
+        try {
+            nm.notify(test ? DevTestPolicy.notificationId(DevTestPolicy.LEAVE) : NOTICE_ID,n);
+            return "Solicitação enviada ao Android. Confira a notificação.";
+        } catch (SecurityException e) { return "Bloqueado: Android recusou a notificação."; }
     }
 }

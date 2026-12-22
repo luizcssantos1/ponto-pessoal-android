@@ -26,6 +26,25 @@ jobs:
         run: gradle --no-daemon --stacktrace testDebugUnitTest
       - name: Análise estática
         run: gradle --no-daemon --stacktrace lintDebug
+      - name: Resumo do Lint
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections, os, pathlib, xml.etree.ElementTree as ET
+          report = pathlib.Path('app/build/reports/lint-results-debug.xml')
+          if report.exists():
+              issues = ET.parse(report).getroot().findall('issue')
+              counts = collections.Counter((i.get('severity'), i.get('id')) for i in issues)
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+                  print(f'### Android Lint: {len(issues)} ocorrências', file=out)
+                  print('| Severidade | Regra | Quantidade |', file=out)
+                  print('|---|---|---:|', file=out)
+                  for (severity, rule), count in sorted(counts.items()):
+                      print(f'| {severity} | {rule} | {count} |', file=out)
+          else:
+              print('Relatório de lint não disponível.')
+          PY
       - name: Relatórios
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6

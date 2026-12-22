@@ -23,7 +23,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     // Shared production and QA delivery path: same channel, icon, importance and tap behavior.
     // Test IDs and messages are separate from actual reminders.
     static String postNotification(Context c, int slot, boolean test) {
-        if (!DevTestPolicy.validSlot(slot)) return "Tipo de lembrete inválido.";
+        if (!DevTestPolicy.validSlot(slot) || slot == DevTestPolicy.LEAVE) return "Tipo de lembrete inválido.";
         channel(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
