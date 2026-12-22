@@ -6,12 +6,14 @@ MVP de controle pessoal de jornada, independente do sistema de ponto da empresa.
 
 ## Funcionalidades
 
-- Quatro batidas por dia: entrada, saída para almoço, retorno e saída. Registro pelo relógio local ou edição manual.
-- Horas trabalhadas, saldo diário e acumulado dos dias completos, previsão de saída após o retorno do almoço.
-- Histórico mensal, registros incompletos e exportação CSV pelo seletor de arquivos.
-- Horários de entrada e saída e dias dos lembretes configuráveis; notificações locais com AlarmManager.
+- Quatro batidas por dia: entrada, saída para almoço, retorno e saída. Registro pelo relógio local (com debounce e desfazer) ou edição manual.
+- Horas trabalhadas, saldo diário e acumulado dos dias completos, tolerância CLT opcional (até 10 min/dia), previsão de saída após o retorno do almoço e marcação de dias atípicos (Feriado, Folga, Atestado).
+- Histórico mensal, registros incompletos, exportação CSV para conferência e backup/restauração completo em JSON.
+- Horários de entrada e saída, dias úteis/lembretes e pré-aviso antecipado configuráveis; notificações locais com AlarmManager e ação rápida para o sistema oficial.
+- Atalho configurável para o app ou site oficial da empresa (com abertura automática opcional) e indicador "Registrado no oficial" por batida.
+- Widget para a tela inicial exibindo rapidamente o próximo horário previsto (retorno do almoço ou saída).
 - Almoço sem horário fixo, contagem regressiva e lembrete de retorno calculado pelo registro real de saída.
-- Meta inicial de 8h e lembretes de segunda a sexta, 08:30 e 18:00. Intervalo configurável de 1h30. A meta é congelada por dia no primeiro registro.
+- Meta inicial de 8h e lembretes de segunda a sexta, 08:30 e 18:00. Intervalo configurável de 1h30. A meta é congelada por dia útil no primeiro registro.
 - Armazenamento local em SharedPreferences. Não solicita internet nem localização.
 
 ## CI/CD (v0.1.3)
@@ -55,13 +57,13 @@ Android Studio, JDK 17, Android SDK 35 e Gradle 8.9. Execute: gradle testDebugUn
 
 ## Limitações e testes
 
-Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos, férias, feriados ou tolerâncias. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes definem tanto os dias úteis (meta diária e pendência) quanto os lembretes; registros feitos em dias não úteis têm meta zero e entram como saldo positivo (extra). CSV serve para conferência externa, não restauração. Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
+Android mínimo 8.0 (API 26). Jornadas no mesmo dia com quatro batidas. Sem múltiplos intervalos ou jornadas noturnas. O saldo só considera dias completos; dias sem registros não geram débito. Os dias selecionados em Ajustes definem tanto os dias úteis (meta diária e pendência) quanto os lembretes; registros feitos em dias não úteis ou marcados como atípicos (Feriado, Folga, Atestado) têm meta zero e entram como saldo positivo (extra). A tolerância CLT de 10 minutos diários pode ser ativada em Ajustes. CSV serve para conferência externa; para troca de aparelho ou reinstalação, use o backup completo em JSON (exportar/importar). Desinstalar apaga o armazenamento local. Restrições de bateria e notificações podem atrasar avisos; alarmes exatos não garantem entrega. O alarme de retorno é cancelado ao registrar o retorno, editar a saída ou desativar lembretes; se o prazo já passou ao reprogramar, a tela indica atraso, mas o alarme passado não é reenviado.
 
-Testes unitários cobrem jornada, horas extras, horário inválido, registros incompletos, previsão de saída, parcial e virada de dia. Teste manual no aparelho: registro na ordem, edição, exclusão, navegação entre datas, persistência, exportação, lembretes com tela bloqueada e após reiniciar. Build e lint devem ser confirmados pelo GitHub Actions; notificações precisam de validação no Android.
+Testes unitários cobrem jornada, horas extras, horário inválido, registros incompletos, previsão de saída, parcial, virada de dia, dias úteis/atípicos, tolerância CLT, próximo horário do widget, normalização de URL e serialização/validação do backup JSON. Teste manual no aparelho: registro na ordem, edição, exclusão, navegação entre datas, persistência, exportação/importação, atalho oficial, widget, lembretes com tela bloqueada e após reiniciar. Build e lint devem ser confirmados pelo GitHub Actions; notificações e widget precisam de validação no Android.
 
 ## Próximas versões
 
-Widget, backup/restauração, PDF, escala individual por dia da semana, faltas/feriados, fechamento personalizado, jornadas noturnas e testes instrumentados.
+PDF, escala individual por dia da semana, fechamento personalizado, jornadas noturnas e testes instrumentados.
 
 ## Licença
 
