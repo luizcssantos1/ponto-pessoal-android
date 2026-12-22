@@ -79,12 +79,44 @@ public final class Hours {
         return savedTarget != null ? savedTarget : defaultTarget;
     }
 
+    public static int dayTarget(int defaultTarget, Integer savedTarget, boolean workday, String atypical) {
+        return dayTarget(defaultTarget, savedTarget, workday && atypical == null);
+    }
+
+    /** Tipos de dia atípico que zeram a meta do dia. */
+    public static final String[] ATYPICAL = {"Feriado", "Folga", "Atestado"};
+
+    public static boolean isAtypical(String value) {
+        if (value == null) return false;
+        for (String a : ATYPICAL) if (a.equals(value)) return true;
+        return false;
+    }
+
     public static String dayStatus(int[] p, boolean isToday, boolean workday, int now) {
+        return dayStatus(p, isToday, workday, null, now);
+    }
+
+    public static String dayStatus(int[] p, boolean isToday, boolean workday, String atypical, int now) {
         int n = worked(p);
         if (n >= 0) return duration(n);
-        if (isToday && (workday || hasAny(p))) return duration(partial(p, now));
-        if (!workday && !hasAny(p)) return "Dia não útil";
+        boolean any = hasAny(p);
+        boolean expected = workday && atypical == null;
+        if (isToday && (expected || any)) return duration(partial(p, now));
+        if (!any) {
+            if (atypical != null) return atypical;
+            if (!workday) return "Dia não útil";
+        }
         return "Pendente";
+    }
+
+    /** Tolerância diária da CLT (art. 58, § 1º): até 10 minutos não são computados. */
+    public static final int CLT_TOLERANCE = 10;
+
+    public static int dayBalance(int worked, int target, boolean cltTolerance) {
+        if (worked < 0) return 0;
+        int diff = worked - target;
+        if (cltTolerance && Math.abs(diff) <= CLT_TOLERANCE) return 0;
+        return diff;
     }
 
     public static String count(int n, String singular, String plural) {
@@ -92,9 +124,67 @@ public final class Hours {
     }
 
     public static String monthSummary(int totalMinutes, int completeDays, int pendingDays) {
-        return duration(totalMinutes) + " trabalhadas • "
+        return monthSummary(totalMinutes, completeDays, pendingDays, 0);
+    }
+
+    public static String monthSummary(int totalMinutes, int completeDays, int pendingDays, int atypicalDays) {
+        String s = duration(totalMinutes) + " trabalhadas • "
                 + count(completeDays, "dia completo", "dias completos") + " • "
                 + count(pendingDays, "pendente", "pendentes");
+        if (atypicalDays > 0) s += " • " + count(atypicalDays, "dia atípico", "dias atípicos");
+        return s;
+    }
+
+    /** Próximo horário previsto, usado pelo widget. {@code at} é EMPTY quando não há horário. */
+    public static final class Next {
+        public final String label;
+        public final int at;
+
+        Next(String label, int at) {
+            this.label = label;
+            this.at = at;
+        }
+    }
+
+    public static Next nextEvent(int[] p, boolean workday, String atypical, int lunch, int target,
+                                 int scheduledEntry) {
+        if (!valid(p)) return new Next("Registro incompleto", EMPTY);
+        if (complete(p)) return new Next("Jornada concluída", EMPTY);
+        if (!hasAny(p)) {
+            if (atypical != null) return new Next(atypical, EMPTY);
+            if (!workday) return new Next("Dia não útil", EMPTY);
+            return new Next("Entrada prevista", scheduledEntry);
+        }
+        if (lunchActive(p)) return new Next("Retorno do almoço", expectedReturn(p, lunch));
+        if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[3] < 0) {
+            if (target <= 0) return new Next("Jornada extra em andamento", EMPTY);
+            return new Next("Saída prevista", expectedExit(p, target));
+        }
+        if (p[0] >= 0 && p[1] < 0 && p[2] < 0 && p[3] < 0) {
+            if (target <= 0) return new Next("Jornada extra em andamento", EMPTY);
+            int est = p[0] + target + Math.max(0, lunch);
+            return new Next("Saída estimada", est < 1440 ? est : EMPTY);
+        }
+        return new Next("Registro incompleto", EMPTY);
+    }
+
+    /** Normaliza o endereço do sistema oficial. Retorna null se inválido. */
+    public static String normalizeUrl(String input) {
+        if (input == null) return null;
+        String s = input.trim();
+        if (s.isEmpty() || s.contains(" ")) return null;
+        String lower = s.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            if (lower.contains("://")) return null;
+            s = "https://" + s;
+            lower = "https://" + lower;
+        }
+        int start = lower.indexOf("://") + 3;
+        int end = start;
+        while (end < s.length() && "/?#".indexOf(s.charAt(end)) < 0) end++;
+        String host = s.substring(start, end);
+        if (host.isEmpty() || !host.contains(".") || host.startsWith(".") || host.endsWith(".")) return null;
+        return s;
     }
 
     public static String clock(int n) {

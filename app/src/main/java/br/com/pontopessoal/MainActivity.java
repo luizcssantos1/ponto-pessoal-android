@@ -4,11 +4,13 @@ import android.Manifest;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -21,6 +23,10 @@ public class MainActivity extends Activity {
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
     private static final long PRIMARY_DEBOUNCE_MS = 1500L;
     private static final long SNACKBAR_DURATION_MS = 5000L;
+    private static final int REQ_EXPORT_CSV = 12;
+    private static final int REQ_EXPORT_JSON = 13;
+    private static final int REQ_NOTIF_PERM = 14;
+    private static final int REQ_IMPORT_JSON = 15;
 
     private Store store;
     private LocalDate date = LocalDate.now();
@@ -75,7 +81,7 @@ public class MainActivity extends Activity {
         if (!store.prefs.getBoolean("asked_notifications", false)) {
             store.prefs.edit().putBoolean("asked_notifications", true).apply();
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
             }
         }
     }
@@ -101,7 +107,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 14) {
+        if (requestCode == REQ_NOTIF_PERM) {
             ReminderReceiver.scheduleAll(this);
             refreshPermissionStatuses();
         }
@@ -126,7 +132,7 @@ public class MainActivity extends Activity {
         if (clock != null) clock.setText(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
         if (worked != null) {
             int[] p = store.read(date);
-            worked.setText(Hours.dayStatus(p, date.equals(LocalDate.now()), store.workday(date), now()));
+            worked.setText(Hours.dayStatus(p, date.equals(LocalDate.now()), store.workday(date), store.atypical(date), now()));
         }
     }
 
@@ -313,6 +319,8 @@ public class MainActivity extends Activity {
     private void day() {
         boolean isToday = date.equals(LocalDate.now());
         boolean isWorkday = store.workday(date);
+        String atypical = store.atypical(date);
+        boolean expected = store.expectedWorkday(date);
 
         LinearLayout header = card();
         LinearLayout bar = horizontal();
@@ -368,15 +376,23 @@ public class MainActivity extends Activity {
             final int slot = next;
             primaryPunchButton = wide(header, "Registrar " + Hours.LABELS[slot].toLowerCase(PT_BR), true,
                     () -> registerPrimaryPunch(slot));
-            if (!isWorkday) {
-                add(header, label("Dia não útil: horas registradas contam como extra.", 13, muted, false));
+            if (!expected) {
+                String reason = atypical != null ? atypical : "Dia não útil";
+                add(header, label(reason + ": meta zerada; batidas contam como extra.", 13, muted, false));
             }
         } else if (next < 0) {
             add(header, label("Jornada registrada", 14, accent, true));
+        } else if (atypical != null && !hasAny) {
+            add(header, label(atypical + " • Meta zerada", 14, muted, true));
         } else if (!isWorkday && !hasAny) {
             add(header, label("Dia não útil", 14, muted, true));
         } else {
             add(header, label("Registro anterior", 14, accent, true));
+        }
+
+        if (OfficialShortcut.configured(store)) {
+            gap(header, 6);
+            wide(header, "Abrir ponto oficial (" + OfficialShortcut.label(store) + ")", false, this::openOfficialShortcut);
         }
 
         if (isToday && Hours.lunchActive(p)) {
@@ -394,40 +410,109 @@ public class MainActivity extends Activity {
 
         LinearLayout stats = card();
         add(stats, label("Horas trabalhadas", 13, muted, false));
-        worked = label("", 30, (!isWorkday && !hasAny) ? muted : accent, true);
+        worked = label("", 30, (!expected && !hasAny) ? muted : accent, true);
         add(stats, worked);
 
         int target = store.dayTarget(date);
-        String metaText = (!isWorkday && target == 0)
-                ? "Meta: " + Hours.duration(0) + " (dia não útil)"
-                : "Meta: " + Hours.duration(target);
+        String metaText;
+        if (atypical != null && target == 0) {
+            metaText = "Meta: " + Hours.duration(0) + " (" + atypical.toLowerCase(PT_BR) + ")";
+        } else if (!isWorkday && target == 0) {
+            metaText = "Meta: " + Hours.duration(0) + " (dia não útil)";
+        } else {
+            metaText = "Meta: " + Hours.duration(target);
+        }
         add(stats, label(metaText, 14, muted, false));
 
         int total = Hours.worked(p);
         if (total >= 0) {
-            add(stats, label("Saldo do dia: " + Hours.balance(total - target), 16, fg, true));
+            int bal = store.dayBalance(date);
+            String balText = "Saldo do dia: " + Hours.balance(bal);
+            if (store.cltTolerance() && bal == 0 && total - target != 0) balText += " (tolerância CLT)";
+            add(stats, label(balText, 16, fg, true));
         } else if (target > 0) {
             int out = Hours.expectedExit(p, target);
             if (out >= 0) add(stats, label("Saída prevista: " + Hours.clock(out), 16, fg, true));
         }
         gap(stats, 8);
         add(stats, label("Banco de horas registrado: " + Hours.balance(balance(null)), 15, fg, true));
+        gap(stats, 8);
+        String dayKindLabel = atypical != null ? "Dia atípico: " + atypical : "Marcar dia atípico (feriado, folga, atestado)";
+        wide(stats, dayKindLabel, false, this::pickAtypicalDay);
 
         LinearLayout punches = card();
         add(punches, label("Registros do dia", 18, fg, true));
         gap(punches, 8);
+        boolean trackOfficial = OfficialShortcut.tracking(store);
         for (int i = 0; i < 4; i++) {
             final int slot = i;
             LinearLayout row = horizontal();
             LinearLayout left = vertical();
             add(left, label(Hours.LABELS[i], 14, muted, false));
             add(left, label(Hours.clock(p[i]), 22, fg, true));
+            if (trackOfficial && p[i] >= 0) {
+                TextView pill = officialPill(date, slot);
+                LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(-2, -2);
+                pillLp.topMargin = dp(4);
+                left.addView(pill, pillLp);
+            }
             row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
             row.addView(button(p[i] < 0 ? "Adicionar" : "Editar", false, () -> pickSlot(slot)));
             add(punches, row);
-            gap(punches, 8);
+            gap(punches, 10);
         }
         add(punches, label("Registre também no sistema oficial da empresa.", 12, muted, false));
+    }
+
+    private TextView officialPill(LocalDate d, int slot) {
+        TextView pill = label("", 12, fg, true);
+        pill.setPadding(dp(10), dp(4), dp(10), dp(4));
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        updateOfficialPill(pill, store.official(d, slot));
+        pill.setOnClickListener(v -> {
+            boolean next = !store.official(d, slot);
+            store.setOfficial(d, slot, next);
+            updateOfficialPill(pill, next);
+        });
+        return pill;
+    }
+
+    private void updateOfficialPill(TextView pill, boolean done) {
+        pill.setText(done ? "✓ Registrado no oficial" : "Marcar registrado no oficial");
+        pill.setTextColor(done ? accent : badgePendingFg);
+        pill.setBackground(shape(done ? badgeActiveBg : badgePendingBg, 999));
+    }
+
+    private void openOfficialShortcut() {
+        if (!OfficialShortcut.open(this, store)) {
+            toast("Não foi possível abrir o atalho oficial. Verifique em Ajustes.");
+        }
+    }
+
+    private void pickAtypicalDay() {
+        String[] options = new String[Hours.ATYPICAL.length + 1];
+        options[0] = "Dia normal";
+        System.arraycopy(Hours.ATYPICAL, 0, options, 1, Hours.ATYPICAL.length);
+        String current = store.atypical(date);
+        int checked = 0;
+        for (int i = 0; i < Hours.ATYPICAL.length; i++) {
+            if (Hours.ATYPICAL[i].equals(current)) {
+                checked = i + 1;
+                break;
+            }
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Tipo do dia")
+                .setSingleChoiceItems(options, checked, (d, which) -> {
+                    store.setAtypical(date, which == 0 ? null : Hours.ATYPICAL[which - 1]);
+                    ReminderReceiver.scheduleAll(this);
+                    d.dismiss();
+                    show();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+        styleDialogButtons(dialog, false);
     }
 
     private void registerPrimaryPunch(int slot) {
@@ -459,6 +544,10 @@ public class MainActivity extends Activity {
 
         ReminderReceiver.scheduleAll(this);
         show();
+
+        if (OfficialShortcut.autoOpen(store)) {
+            openOfficialShortcut();
+        }
     }
 
     private int balance(YearMonth monthFilter) {
@@ -466,7 +555,7 @@ public class MainActivity extends Activity {
         for (LocalDate d : store.dates()) {
             if (monthFilter != null && !YearMonth.from(d).equals(monthFilter)) continue;
             int w = Hours.worked(store.read(d));
-            if (w >= 0) n += w - store.dayTarget(d);
+            if (w >= 0) n += store.dayBalance(d);
         }
         return n;
     }
@@ -570,21 +659,27 @@ public class MainActivity extends Activity {
         add(c, label("Saldo do mês", 14, muted, false));
         add(c, label(Hours.balance(balance(month)), 30, accent, true));
 
-        int total = 0, complete = 0, pending = 0;
+        int total = 0, complete = 0, pending = 0, atypicalCount = 0;
         for (LocalDate d : store.dates()) {
             if (YearMonth.from(d).equals(month)) {
-                int w = Hours.worked(store.read(d));
+                int[] p = store.read(d);
+                int w = Hours.worked(p);
+                String at = store.atypical(d);
                 if (w >= 0) {
                     total += w;
                     complete++;
+                } else if (at != null && !Hours.hasAny(p)) {
+                    atypicalCount++;
                 } else {
                     pending++;
                 }
             }
         }
-        add(c, label(Hours.monthSummary(total, complete, pending), 13, muted, false));
+        add(c, label(Hours.monthSummary(total, complete, pending, atypicalCount), 13, muted, false));
         gap(c, 8);
-        wide(c, "Exportar todos os registros (CSV)", false, this::export);
+        wide(c, "Exportar todos os registros (CSV)", false, this::exportCsv);
+        wide(c, "Exportar backup completo (JSON)", false, this::exportBackup);
+        wide(c, "Importar backup (JSON)", false, this::importBackup);
         wide(c, "Escolher uma data", false, () -> {
             LocalDate n = LocalDate.now();
             DatePickerDialog dialog = new DatePickerDialog(
@@ -602,7 +697,7 @@ public class MainActivity extends Activity {
             styleDialogButtons(dialog, false);
         });
 
-        if (complete + pending == 0) {
+        if (complete + pending + atypicalCount == 0) {
             add(body, label("Nenhum registro neste mês.", 15, muted, false));
             return;
         }
@@ -611,9 +706,20 @@ public class MainActivity extends Activity {
                 LinearLayout entry = card();
                 int[] p = store.read(d);
                 int w = Hours.worked(p);
-                add(entry, label(d.format(dateFormat), 16, fg, true));
-                add(entry, label(String.join("  ·  ", Hours.clock(p[0]), Hours.clock(p[1]), Hours.clock(p[2]), Hours.clock(p[3])), 15, muted, false));
-                add(entry, label(w < 0 ? "Registro incompleto" : Hours.duration(w) + "   |   " + Hours.balance(w - store.dayTarget(d)), 16, accent, true));
+                String at = store.atypical(d);
+                boolean hasAny = Hours.hasAny(p);
+                String title = d.format(dateFormat) + (at != null ? " • " + at : "");
+                add(entry, label(title, 16, fg, true));
+                if (hasAny) {
+                    add(entry, label(String.join("  ·  ", Hours.clock(p[0]), Hours.clock(p[1]), Hours.clock(p[2]), Hours.clock(p[3])), 15, muted, false));
+                }
+                if (w >= 0) {
+                    add(entry, label(Hours.duration(w) + "   |   " + Hours.balance(store.dayBalance(d)), 16, accent, true));
+                } else if (at != null && !hasAny) {
+                    add(entry, label(at + " • Meta zerada", 15, muted, true));
+                } else {
+                    add(entry, label("Registro incompleto", 16, accent, true));
+                }
                 gap(entry, 6);
                 wide(entry, "Ver / editar", false, () -> {
                     date = d;
@@ -672,6 +778,121 @@ public class MainActivity extends Activity {
         updateBadge(alarmStatusBadge, exactAlarmsGranted());
     }
 
+    private String leadLabel(int minutes) {
+        return minutes <= 0 ? "Desativado" : minutes + " minutos antes";
+    }
+
+    private void pickLeadMinutes() {
+        final int[] values = {0, 5, 10, 15};
+        String[] labels = {"Desativado", "5 minutos antes", "10 minutos antes", "15 minutos antes"};
+        int current = store.leadMinutes();
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) {
+                checked = i;
+                break;
+            }
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Pré-aviso nas notificações")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    store.prefs.edit().putInt("lead_minutes", values[which]).apply();
+                    ReminderReceiver.scheduleAll(this);
+                    d.dismiss();
+                    show();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+        styleDialogButtons(dialog, false);
+    }
+
+    private void pickOfficialShortcut() {
+        boolean configured = OfficialShortcut.configured(store);
+        String[] options = configured
+                ? new String[]{"Escolher app instalado", "Informar site (URL)", "Remover atalho"}
+                : new String[]{"Escolher app instalado", "Informar site (URL)"};
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Atalho do sistema oficial")
+                .setItems(options, (d, which) -> {
+                    if (which == 0) pickOfficialApp();
+                    else if (which == 1) pickOfficialUrl();
+                    else {
+                        OfficialShortcut.clear(store);
+                        ReminderReceiver.scheduleAll(this);
+                        show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+        styleDialogButtons(dialog, false);
+    }
+
+    private void pickOfficialApp() {
+        PackageManager pm = getPackageManager();
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> infos = pm.queryIntentActivities(query, 0);
+        Map<String, String> byPkg = new HashMap<>();
+        String self = getPackageName();
+        for (ResolveInfo info : infos) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (self.equals(pkg) || byPkg.containsKey(pkg)) continue;
+            CharSequence lbl = info.loadLabel(pm);
+            byPkg.put(pkg, lbl != null && lbl.length() > 0 ? lbl.toString() : pkg);
+        }
+        if (byPkg.isEmpty()) {
+            toast("Nenhum app encontrado. Você pode configurar um site (URL).");
+            return;
+        }
+        List<Map.Entry<String, String>> entries = new ArrayList<>(byPkg.entrySet());
+        entries.sort((a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.getValue(), b.getValue()));
+        String[] names = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) names[i] = entries.get(i).getValue();
+
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Escolher app oficial")
+                .setItems(names, (d, which) -> {
+                    Map.Entry<String, String> chosen = entries.get(which);
+                    OfficialShortcut.setApp(store, chosen.getKey(), chosen.getValue());
+                    ReminderReceiver.scheduleAll(this);
+                    show();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+        styleDialogButtons(dialog, false);
+    }
+
+    private void pickOfficialUrl() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("https://ponto.empresa.com.br");
+        input.setTextColor(fg);
+        input.setHintTextColor(muted);
+        if (OfficialShortcut.TYPE_URL.equals(store.prefs.getString("official_type", null))) {
+            input.setText(store.prefs.getString("official_target", ""));
+        }
+        LinearLayout wrap = vertical();
+        wrap.setPadding(dp(20), dp(10), dp(20), dp(4));
+        add(wrap, input);
+
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Site do sistema oficial")
+                .setView(wrap)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    String normalized = Hours.normalizeUrl(input.getText().toString());
+                    if (normalized == null) {
+                        toast("Informe um endereço válido (ex.: ponto.empresa.com.br).");
+                        return;
+                    }
+                    OfficialShortcut.setUrl(store, normalized);
+                    ReminderReceiver.scheduleAll(this);
+                    show();
+                })
+                .show();
+        styleDialogButtons(dialog, false);
+    }
+
     private void settings() {
         LinearLayout c = card();
         add(c, label("Jornada padrão", 18, fg, true));
@@ -686,6 +907,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 store.prefs.edit().putInt("target", h * 60 + m).apply();
+                ReminderReceiver.scheduleAll(this);
                 show();
             }, null);
         });
@@ -728,6 +950,40 @@ public class MainActivity extends Activity {
         }
         add(c, label("Dias úteis e lembretes (seg a dom)", 13, muted, false));
         add(c, days);
+        gap(c, 12);
+
+        Switch cltSw = new Switch(this);
+        cltSw.setText("Tolerância CLT (até 10 min/dia)");
+        cltSw.setTextColor(fg);
+        cltSw.setChecked(store.cltTolerance());
+        cltSw.setOnCheckedChangeListener((v, on) -> {
+            store.prefs.edit().putBoolean("clt_tolerance", on).apply();
+            PontoWidget.updateAll(this);
+        });
+        add(c, cltSw);
+        add(c, label("Variações de até 10 minutos no saldo diário não entram no banco de horas.", 13, muted, false));
+
+        LinearLayout official = card();
+        add(official, label("Sistema oficial da empresa", 18, fg, true));
+        add(official, label("Configure um atalho para abrir o app ou site oficial logo após registrar o ponto.", 13, muted, false));
+        gap(official, 8);
+        wide(official, "Atalho oficial: " + OfficialShortcut.label(store), false, this::pickOfficialShortcut);
+        if (OfficialShortcut.configured(store)) {
+            Switch autoSw = new Switch(this);
+            autoSw.setText("Abrir automaticamente após bater o ponto");
+            autoSw.setTextColor(fg);
+            autoSw.setChecked(OfficialShortcut.autoOpen(store));
+            autoSw.setOnCheckedChangeListener((v, on) -> store.prefs.edit().putBoolean("official_auto_open", on).apply());
+            add(official, autoSw);
+            gap(official, 8);
+            wide(official, "Testar atalho oficial", false, this::openOfficialShortcut);
+        }
+        Switch trackSw = new Switch(this);
+        trackSw.setText("Indicador \"Registrado no oficial\" por batida");
+        trackSw.setTextColor(fg);
+        trackSw.setChecked(OfficialShortcut.tracking(store));
+        trackSw.setOnCheckedChangeListener((v, on) -> store.prefs.edit().putBoolean("official_tracking", on).apply());
+        add(official, trackSw);
 
         LinearLayout reminders = card();
         add(reminders, label("Notificações", 18, fg, true));
@@ -741,6 +997,10 @@ public class MainActivity extends Activity {
             ReminderReceiver.scheduleAll(this);
         });
         add(reminders, sw);
+        gap(reminders, 8);
+
+        wide(reminders, "Pré-aviso: " + leadLabel(store.leadMinutes()), false, this::pickLeadMinutes);
+        add(reminders, label("Envia um aviso antecipado antes do retorno do almoço e da saída prevista.", 13, muted, false));
         gap(reminders, 8);
 
         notifStatusBadge = permissionRow(reminders, "Permitir notificações", this::notificationPermission);
@@ -758,13 +1018,16 @@ public class MainActivity extends Activity {
         add(reminders, label("Sem permissão de alarmes exatos, os lembretes podem atrasar. O Android também pode restringir avisos em segundo plano.", 13, muted, false));
 
         LinearLayout data = card();
-        add(data, label("Privacidade", 18, fg, true));
-        add(data, label("Os registros são guardados somente neste dispositivo. Exporte o CSV antes de desinstalar. Não substitui o ponto oficial.", 14, muted, false));
+        add(data, label("Backup e privacidade", 18, fg, true));
+        add(data, label("Os registros são guardados somente neste dispositivo. Exporte o backup em JSON antes de trocar de aparelho ou desinstalar. Não substitui o ponto oficial.", 14, muted, false));
+        gap(data, 8);
+        wide(data, "Exportar backup completo (JSON)", false, this::exportBackup);
+        wide(data, "Importar backup (JSON)", false, this::importBackup);
     }
 
     private void notificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
             return;
         }
         if (!notificationsGranted()) {
@@ -782,25 +1045,104 @@ public class MainActivity extends Activity {
         toast("Notificações permitidas. Confira os alarmes exatos.");
     }
 
-    private void export() {
+    private void exportCsv() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.setType("text/csv");
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.putExtra(Intent.EXTRA_TITLE, "ponto-pessoal-" + LocalDate.now() + ".csv");
-        startActivityForResult(i, 12);
+        startActivityForResult(i, REQ_EXPORT_CSV);
+    }
+
+    private void exportBackup() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.setType("application/json");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.putExtra(Intent.EXTRA_TITLE, "ponto-pessoal-backup-" + LocalDate.now() + ".json");
+        startActivityForResult(i, REQ_EXPORT_JSON);
+    }
+
+    private void importBackup() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_IMPORT_JSON);
+    }
+
+    private String readUriLimited(Uri uri) throws IOException {
+        try (InputStream is = getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new IOException();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0, n;
+            while ((n = is.read(buf)) >= 0) {
+                total += n;
+                if (total > Backup.MAX_BYTES) throw new IllegalArgumentException("Arquivo de backup muito grande.");
+                out.write(buf, 0, n);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private void handleImportBackup(Uri uri) {
+        final Map<String, Object> parsed;
+        try {
+            parsed = Backup.fromJson(readUriLimited(uri));
+        } catch (IllegalArgumentException e) {
+            toast(e.getMessage());
+            return;
+        } catch (IOException e) {
+            toast("Não foi possível ler o arquivo.");
+            return;
+        }
+
+        int days = Backup.dayCount(parsed);
+        String msg = "Restaurar backup com " + Hours.count(days, "dia registrado", "dias registrados")
+                + "? Os dados atuais neste aparelho serão substituídos.";
+        AlertDialog confirm = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Importar backup")
+                .setMessage(msg)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Importar", (d, w) -> {
+                    if (store.restore(parsed)) {
+                        ReminderReceiver.scheduleAll(this);
+                        date = LocalDate.now();
+                        month = YearMonth.now();
+                        clearSnackbar();
+                        show();
+                        toast("Backup importado com sucesso.");
+                    } else {
+                        toast("Não foi possível restaurar o backup.");
+                    }
+                })
+                .show();
+        styleDialogButtons(confirm, false);
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 12 && result == RESULT_OK && data != null && data.getData() != null) {
-            try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (request == REQ_EXPORT_CSV) {
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                 if (os == null) throw new IOException();
                 os.write(store.csv().getBytes(StandardCharsets.UTF_8));
                 toast("CSV exportado.");
             } catch (IOException e) {
                 toast("Não foi possível exportar.");
             }
+        } else if (request == REQ_EXPORT_JSON) {
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new IOException();
+                String json = Backup.toJson(store.prefs.getAll(), OffsetDateTime.now().toString());
+                os.write(json.getBytes(StandardCharsets.UTF_8));
+                toast("Backup JSON exportado.");
+            } catch (IOException e) {
+                toast("Não foi possível exportar o backup.");
+            }
+        } else if (request == REQ_IMPORT_JSON) {
+            handleImportBackup(uri);
         }
     }
 

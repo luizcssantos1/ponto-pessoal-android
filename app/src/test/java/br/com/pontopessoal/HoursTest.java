@@ -74,5 +74,90 @@ public class HoursTest {
         assertEquals("00h 00m trabalhadas • 0 dias completos • 0 pendentes", Hours.monthSummary(0, 0, 0));
         assertEquals("08h 00m trabalhadas • 1 dia completo • 1 pendente", Hours.monthSummary(480, 1, 1));
         assertEquals("16h 30m trabalhadas • 2 dias completos • 3 pendentes", Hours.monthSummary(990, 2, 3));
+        assertEquals("08h 00m trabalhadas • 1 dia completo • 0 pendentes • 1 dia atípico", Hours.monthSummary(480, 1, 0, 1));
+        assertEquals("08h 00m trabalhadas • 1 dia completo • 0 pendentes • 2 dias atípicos", Hours.monthSummary(480, 1, 0, 2));
+    }
+
+    @Test
+    public void diasAtipicos() {
+        assertTrue(Hours.isAtypical("Feriado"));
+        assertTrue(Hours.isAtypical("Folga"));
+        assertTrue(Hours.isAtypical("Atestado"));
+        assertFalse(Hours.isAtypical(null));
+        assertFalse(Hours.isAtypical("Férias"));
+
+        int[] vazio = {-1, -1, -1, -1};
+        int[] parcial = {540, -1, -1, -1};
+        int[] completo = {540, 720, 780, 960}; // 6h
+
+        // Dia útil marcado como feriado zera meta e não fica pendente
+        assertEquals(0, Hours.dayTarget(480, 480, true, "Feriado"));
+        assertEquals("Feriado", Hours.dayStatus(vazio, false, true, "Feriado", 600));
+        assertEquals("Folga", Hours.dayStatus(vazio, true, true, "Folga", 600));
+        assertEquals("01h 00m", Hours.dayStatus(parcial, true, true, "Feriado", 600));
+        assertEquals("06h 00m", Hours.dayStatus(completo, false, true, "Feriado", 1000));
+        assertEquals(360, Hours.dayBalance(Hours.worked(completo), Hours.dayTarget(480, null, true, "Feriado"), true));
+    }
+
+    @Test
+    public void toleranciaClt() {
+        assertEquals(0, Hours.dayBalance(480, 480, true));
+        assertEquals(0, Hours.dayBalance(490, 480, true));
+        assertEquals(0, Hours.dayBalance(470, 480, true));
+        assertEquals(11, Hours.dayBalance(491, 480, true));
+        assertEquals(-11, Hours.dayBalance(469, 480, true));
+
+        assertEquals(10, Hours.dayBalance(490, 480, false));
+        assertEquals(-10, Hours.dayBalance(470, 480, false));
+        assertEquals(0, Hours.dayBalance(-1, 480, true));
+    }
+
+    @Test
+    public void widgetProximoHorario() {
+        Hours.Next n1 = Hours.nextEvent(new int[]{-1, -1, -1, -1}, true, null, 90, 480, 510);
+        assertEquals("Entrada prevista", n1.label);
+        assertEquals(510, n1.at);
+
+        Hours.Next n2 = Hours.nextEvent(new int[]{-1, -1, -1, -1}, true, "Feriado", 90, 0, 510);
+        assertEquals("Feriado", n2.label);
+        assertEquals(Hours.EMPTY, n2.at);
+
+        Hours.Next n3 = Hours.nextEvent(new int[]{-1, -1, -1, -1}, false, null, 90, 0, 510);
+        assertEquals("Dia não útil", n3.label);
+        assertEquals(Hours.EMPTY, n3.at);
+
+        Hours.Next n4 = Hours.nextEvent(new int[]{510, -1, -1, -1}, true, null, 90, 480, 510);
+        assertEquals("Saída estimada", n4.label);
+        assertEquals(1080, n4.at);
+
+        Hours.Next n5 = Hours.nextEvent(new int[]{510, 720, -1, -1}, true, null, 90, 480, 510);
+        assertEquals("Retorno do almoço", n5.label);
+        assertEquals(810, n5.at);
+
+        Hours.Next n6 = Hours.nextEvent(new int[]{510, 720, 810, -1}, true, null, 90, 480, 510);
+        assertEquals("Saída prevista", n6.label);
+        assertEquals(1080, n6.at);
+
+        Hours.Next n7 = Hours.nextEvent(new int[]{540, 720, 780, -1}, false, null, 90, 0, 510);
+        assertEquals("Jornada extra em andamento", n7.label);
+        assertEquals(Hours.EMPTY, n7.at);
+
+        Hours.Next n8 = Hours.nextEvent(new int[]{510, 720, 810, 1080}, true, null, 90, 480, 510);
+        assertEquals("Jornada concluída", n8.label);
+        assertEquals(Hours.EMPTY, n8.at);
+    }
+
+    @Test
+    public void normalizacaoUrl() {
+        assertEquals("https://ponto.empresa.com.br", Hours.normalizeUrl("ponto.empresa.com.br"));
+        assertEquals("https://ponto.empresa.com.br/login", Hours.normalizeUrl("  https://ponto.empresa.com.br/login  "));
+        assertEquals("http://intranet.local/ponto", Hours.normalizeUrl("http://intranet.local/ponto"));
+        assertNull(Hours.normalizeUrl(null));
+        assertNull(Hours.normalizeUrl(""));
+        assertNull(Hours.normalizeUrl("   "));
+        assertNull(Hours.normalizeUrl("ftp://ponto.empresa.com.br"));
+        assertNull(Hours.normalizeUrl("localhost"));
+        assertNull(Hours.normalizeUrl("ponto empresa.com"));
+        assertNull(Hours.normalizeUrl(".empresa.com"));
     }
 }
