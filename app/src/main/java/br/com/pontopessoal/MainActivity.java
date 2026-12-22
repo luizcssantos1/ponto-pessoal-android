@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -31,7 +32,8 @@ public class MainActivity extends Activity {
     private YearMonth month = YearMonth.now();
     private String page = "Hoje";
     private LinearLayout body;
-    private TextView clock, worked, lunchTimer;
+    private TextView clock, worked, lunchTimer, lunchCaption, workProgressCaption;
+    private ProgressBar workProgress, lunchProgress;
     private TextView notifStatusBadge, alarmStatusBadge, devStatus;
     private boolean devUnlocked;
     private int versionTaps;
@@ -40,6 +42,7 @@ public class MainActivity extends Activity {
     private LinearLayout snackbarView;
     private TextView snackbarMessage, snackbarAction;
 
+    private boolean punchConfirmationOpen;
     private long primaryLockUntil = 0L;
     private long snackbarUntil = 0L;
     private String snackbarText;
@@ -100,6 +103,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(Context base) {
+        // The app is explicitly Portuguese; localize native date/time pickers too.
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.setLocale(PT_BR);
+        super.attachBaseContext(base.createConfigurationContext(config));
+    }
+
+    @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
         loadDesignTokens();
@@ -149,21 +160,31 @@ public class MainActivity extends Activity {
     }
 
     private void refreshClock() {
+        LocalTime current = LocalTime.now();
+        int minute = current.getHour() * 60 + current.getMinute();
+        if (clock != null) clock.setText(current.format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+        if (worked == null && lunchTimer == null) return;
+        int[] p = store.read(date);
         if (lunchTimer != null) {
-            int[] p = store.read(date);
             int due = Hours.expectedReturn(p, store.lunchDuration());
             if (due >= 0) {
-                int left = due * 60 - LocalTime.now().toSecondOfDay();
-                lunchTimer.setTextColor(left < 0 ? badgePendingFg : fg);
+                int left = due * 60 - current.toSecondOfDay();
                 long n = Math.abs((long) left);
-                lunchTimer.setText((left >= 0 ? "Retorno em " : "Intervalo excedido em ")
-                        + String.format(Locale.ROOT, "%02d:%02d:%02d", n / 3600, (n / 60) % 60, n % 60));
+                lunchTimer.setTextColor(left < 0 ? badgePendingFg : fg);
+                lunchTimer.setText(String.format(Locale.ROOT, "%02d:%02d:%02d", n / 3600, (n / 60) % 60, n % 60));
+                lunchCaption.setText(left < 0 ? "Intervalo excedido" : "Tempo restante");
+                lunchProgress.setProgress(JourneyUi.lunchProgress(p, store.lunchDuration(), current.toSecondOfDay()));
+                lunchProgress.setProgressTintList(ColorStateList.valueOf(left < 0 ? badgePendingFg : accentFill));
             }
         }
-        if (clock != null) clock.setText(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
         if (worked != null) {
-            int[] p = store.read(date);
-            worked.setText(Hours.dayStatus(p, date.equals(LocalDate.now()), store.workday(date), now()));
+            boolean today = date.equals(LocalDate.now());
+            worked.setText(Hours.dayStatus(p, today, store.workday(date), minute));
+            if (workProgress != null) {
+                int progress = JourneyUi.workProgress(p, store.dayTarget(date), today, minute);
+                workProgress.setProgress(Math.max(0, progress));
+                workProgressCaption.setText(progress < 0 ? "Sem progresso disponível" : progress + "% da meta");
+            }
         }
     }
 
@@ -232,14 +253,142 @@ public class MainActivity extends Activity {
         p.addView(v, new LinearLayout.LayoutParams(1, dp(n)));
     }
 
-    private LinearLayout card() {
+    private LinearLayout cardSurface() {
         LinearLayout l = vertical();
         l.setBackground(bordered(panel, dimension(R.dimen.precision_radius_lg), subtle, dp(1)));
         int padding = dimension(R.dimen.precision_mobile_card_padding);
         l.setPadding(padding, padding, padding, padding);
+        return l;
+    }
+
+    private LinearLayout card() {
+        LinearLayout l = cardSurface();
         add(body, l);
         gap(body, 12);
         return l;
+    }
+
+    private void divider(LinearLayout parent) {
+        View line = new View(this);
+        line.setBackgroundColor(subtle);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+    }
+
+    private Drawable icon(int id, int color, int size) {
+        Drawable d = getDrawable(id).mutate();
+        d.setTint(color);
+        d.setBounds(0, 0, dp(size), dp(size));
+        return d;
+    }
+
+    private TextView iconLabel(String text, int resource, int color, int size) {
+        TextView view = label(text, size, color, true);
+        view.setCompoundDrawablesRelative(icon(resource, color, 18), null, null, null);
+        view.setCompoundDrawablePadding(dp(8));
+        return view;
+    }
+
+    private Drawable quietBackground(boolean selected) {
+        int radius = dimension(R.dimen.precision_radius_md);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, bordered(selected ? accentSubtle : surfaceAlt, radius, focusBorder, dp(2)));
+        states.addState(new int[]{android.R.attr.state_pressed}, bordered(hover, radius, subtle, 0));
+        states.addState(new int[]{}, bordered(selected ? accentSubtle : android.graphics.Color.TRANSPARENT, radius, subtle, 0));
+        return new RippleDrawable(ColorStateList.valueOf(accentSubtle), states, shape(fg, 10));
+    }
+
+    private Button quietButton(String text, int resource, String description, boolean selected, Runnable action) {
+        Button b = button(text, false, action);
+        b.setBackground(quietBackground(selected));
+        b.setTextColor(selected ? accent : fg);
+        if (resource != 0) b.setCompoundDrawablesRelative(icon(resource, selected ? accent : muted, 20), null, null, null);
+        b.setCompoundDrawablePadding(dp(4));
+        b.setContentDescription(description);
+        b.setSelected(selected);
+        return b;
+    }
+
+    private Button iconButton(int resource, String description, Runnable action) {
+        Button b = quietButton("", 0, description, false, action);
+        b.setCompoundDrawablesRelative(null, icon(resource, muted, 20), null, null);
+        b.setPadding(dp(8), dp(12), dp(8), dp(8));
+        return b;
+    }
+
+    private Button navButton(String title, int resource, Runnable action) {
+        boolean selected = page.equals(title);
+        Button b = quietButton(title, 0, title, selected, action);
+        b.setCompoundDrawablesRelative(null, icon(resource, selected ? accent : muted, 22), null, null);
+        b.setTextSize(12);
+        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        b.setMinimumHeight(dp(64));
+        return b;
+    }
+
+    private ProgressBar progressBar(LinearLayout parent, String description) {
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(0);
+        bar.setProgressTintList(ColorStateList.valueOf(accentFill));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(surfaceAlt));
+        bar.setContentDescription(description);
+        parent.addView(bar, new LinearLayout.LayoutParams(-1, dp(8)));
+        return bar;
+    }
+
+    private void bento(LinearLayout first, LinearLayout second) {
+        Configuration config = getResources().getConfiguration();
+        if (config.screenWidthDp >= 360 && config.fontScale <= 1.15f) {
+            LinearLayout row = horizontal();
+            row.setGravity(Gravity.TOP);
+            LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1);
+            a.setMarginEnd(dp(8));
+            row.addView(first, a);
+            row.addView(second, new LinearLayout.LayoutParams(0, -2, 1));
+            add(body, row);
+        } else {
+            add(body, first);
+            gap(body, 8);
+            add(body, second);
+        }
+        gap(body, 12);
+    }
+
+    private TextView badge(String text, int color, int background) {
+        TextView v = label(text, 12, color, true);
+        v.setPadding(dp(8), dp(4), dp(8), dp(4));
+        v.setGravity(Gravity.CENTER);
+        v.setBackground(shape(background, 999));
+        return v;
+    }
+
+    private void timeline(LinearLayout parent, int[] punches) {
+        String[] shortNames = {"Entrada", "Almoço", "Retorno", "Saída"};
+        LinearLayout row = horizontal();
+        row.setGravity(Gravity.TOP);
+        int next = JourneyUi.nextSlot(punches);
+        for (int i = 0; i < 4; i++) {
+            LinearLayout step = vertical();
+            step.setGravity(Gravity.CENTER);
+            boolean done = punches[i] >= 0;
+            int color = done ? success : i == next ? accent : muted;
+            TextView marker = badge(done ? "✓" : String.valueOf(i + 1), color, done ? badgeActiveBg : surfaceAlt);
+            step.addView(marker, new LinearLayout.LayoutParams(-2, -2));
+            gap(step, 4);
+            TextView name = label(shortNames[i], 12, muted, false);
+            name.setGravity(Gravity.CENTER);
+            add(step, name);
+            TextView value = metric(Hours.clock(punches[i]), 12, done ? fg : muted);
+            value.setGravity(Gravity.CENTER);
+            add(step, value);
+            step.setContentDescription(Hours.LABELS[i] + ": " + (done ? Hours.clock(punches[i]) : i == next ? "próximo registro" : "pendente"));
+            step.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(step, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        add(parent, row);
     }
 
     private Button button(String s, boolean primary, Runnable r) {
@@ -332,6 +481,10 @@ public class MainActivity extends Activity {
         clock = null;
         worked = null;
         lunchTimer = null;
+        lunchCaption = null;
+        lunchProgress = null;
+        workProgress = null;
+        workProgressCaption = null;
         primaryPunchButton = null;
         notifStatusBadge = null;
         alarmStatusBadge = null;
@@ -339,41 +492,52 @@ public class MainActivity extends Activity {
 
         LinearLayout root = vertical();
         root.setBackgroundColor(bg);
-        root.setPadding(dp(16), dp(12), dp(16), dp(12));
-        add(root, label("Ponto Pessoal", 24, fg, true));
-        gap(root, 4);
-        add(root, label("Seu controle de jornada", 14, muted, false));
-        gap(root, 12);
+        root.setPadding(dp(16), dp(8), dp(16), dp(8));
+        LinearLayout top = horizontal();
+        ImageView logo = new ImageView(this);
+        logo.setImageDrawable(icon(R.drawable.ui_clock, accent, 24));
+        logo.setScaleType(ImageView.ScaleType.CENTER);
+        logo.setBackground(shape(badgeActiveBg, 10));
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        top.addView(logo, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout titles = vertical();
+        titles.setPadding(dp(12), 0, dp(4), 0);
+        add(titles, label("Ponto Pessoal", 20, fg, true));
+        add(titles, label(page.equals("Hoje") ? date.format(dateFormat) : page, 12, muted, false));
+        top.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(iconButton(R.drawable.ui_bell, "Configurações de notificações", () -> {
+            clearSnackbar(); page = "Ajustes"; show();
+        }));
+        add(root, top);
+        gap(root, 8);
 
-        FrameLayout contentFrame = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         body = vertical();
         scroll.addView(body);
-        contentFrame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        // Snackbar occupies its own layout space, never overlaps scroll content.
         snackbarView = horizontal();
         snackbarView.setBackground(bordered(surfaceAlt, dimension(R.dimen.precision_radius_md), controlBorder, dp(1)));
-        snackbarView.setPadding(dp(16), dp(8), dp(8), dp(8));
+        snackbarView.setPadding(dp(12), dp(4), dp(4), dp(4));
         snackbarView.setVisibility(View.GONE);
         snackbarMessage = label("", 14, fg, false);
+        snackbarMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         snackbarView.addView(snackbarMessage, new LinearLayout.LayoutParams(0, -2, 1));
-        snackbarAction = label("Desfazer", 14, accent, true);
-        snackbarAction.setPadding(dp(12), dp(8), dp(12), dp(8));
-        snackbarAction.setMinimumHeight(dimension(R.dimen.precision_touch_target));
-        snackbarAction.setGravity(Gravity.CENTER);
-        snackbarAction.setClickable(true);
-        snackbarAction.setFocusable(true);
+        snackbarAction = quietButton("Desfazer", 0, "Desfazer último registro", false, () -> {});
+        snackbarAction.setTextColor(accent);
         snackbarView.addView(snackbarAction, new LinearLayout.LayoutParams(-2, -2));
-        FrameLayout.LayoutParams snackLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        snackLp.setMargins(0, 0, 0, dp(8));
-        contentFrame.addView(snackbarView, snackLp);
+        add(root, snackbarView);
 
-        root.addView(contentFrame, new LinearLayout.LayoutParams(-1, 0, 1));
-
+        gap(root, 4);
+        divider(root);
         LinearLayout nav = horizontal();
-        for (String p : new String[]{"Hoje", "Histórico", "Ajustes"}) {
-            weighted(nav, selectionButton(p, p.equals(page), () -> {
+        String[] pages = {"Hoje", "Histórico", "Ajustes"};
+        int[] icons = {R.drawable.ui_calendar, R.drawable.ui_chart, R.drawable.ui_settings};
+        for (int i = 0; i < pages.length; i++) {
+            String p = pages[i];
+            weighted(nav, navButton(p, icons[i], () -> {
                 clearSnackbar();
                 page = p;
                 if (p.equals("Hoje")) date = LocalDate.now();
@@ -394,161 +558,178 @@ public class MainActivity extends Activity {
     private void day() {
         boolean isToday = date.equals(LocalDate.now());
         boolean isWorkday = store.workday(date);
-
+        int[] p = store.read(date);
+        boolean hasAny = Hours.hasAny(p);
+        int next = JourneyUi.nextSlot(p);
         LinearLayout header = card();
         LinearLayout bar = horizontal();
-        Button prevDay = button("‹", false, () -> {
-            clearSnackbar();
-            date = date.minusDays(1);
-            show();
-        });
-        prevDay.setContentDescription("Dia anterior");
-        bar.addView(prevDay);
-
-        TextView d = label(date.format(dateFormat), 15, fg, true);
+        bar.addView(iconButton(R.drawable.ui_left, "Dia anterior", () -> {
+            clearSnackbar(); date = date.minusDays(1); show();
+        }));
+        TextView d = label(date.format(dateFormat), 14, fg, true);
         d.setGravity(Gravity.CENTER);
         weighted(bar, d);
-
-        Button nextDay = button("›", false, () -> {
-            if (date.isBefore(LocalDate.now())) {
-                clearSnackbar();
-                date = date.plusDays(1);
-                show();
-            }
+        Button nextDay = iconButton(R.drawable.ui_right, "Próximo dia", () -> {
+            if (date.isBefore(LocalDate.now())) { clearSnackbar(); date = date.plusDays(1); show(); }
         });
-        nextDay.setContentDescription("Próximo dia");
         setButtonEnabled(nextDay, date.isBefore(LocalDate.now()));
         bar.addView(nextDay);
-
         add(header, bar);
-        gap(header, 12);
-
+        gap(header, 8);
+        TextView state = badge(next < 0 ? "Jornada registrada" : !isToday ? "Registro anterior"
+                : Hours.lunchActive(p) ? "Em intervalo" : !isWorkday && !hasAny ? "Dia não útil"
+                : next == 0 ? "Aguardando entrada" : "Jornada em andamento",
+                Hours.lunchActive(p) ? badgePendingFg : next < 0 ? success : fg,
+                Hours.lunchActive(p) ? badgePendingBg : next < 0 ? badgeActiveBg : surfaceAlt);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
+        badgeLp.gravity = Gravity.CENTER_HORIZONTAL;
+        header.addView(state, badgeLp);
+        gap(header, 8);
         if (isToday) {
             clock = metric("", 40, fg);
             clock.setGravity(Gravity.CENTER);
             add(header, clock);
-        } else {
-            wide(header, "Voltar para hoje", false, () -> {
-                clearSnackbar();
-                date = LocalDate.now();
-                show();
-            });
         }
-
-        int[] p = store.read(date);
-        boolean hasAny = Hours.hasAny(p);
-        int next = -1;
-        for (int i = 0; i < 4; i++) {
-            if (p[i] < 0) {
-                next = i;
-                break;
-            }
-        }
-
+        gap(header, 12);
+        timeline(header, p);
+        gap(header, 12);
         if (isToday && next >= 0) {
             final int slot = next;
-            primaryPunchButton = wide(header, "Registrar " + Hours.LABELS[slot].toLowerCase(PT_BR), true,
-                    () -> registerPrimaryPunch(slot));
-            if (!isWorkday) {
-                add(header, label("Dia não útil: horas registradas contam como extra.", 13, muted, false));
-            }
-        } else if (next < 0) {
-            add(header, label("Jornada registrada", 14, accent, true));
-        } else if (!isWorkday && !hasAny) {
-            add(header, label("Dia não útil", 14, muted, true));
-        } else {
-            add(header, label("Registro anterior", 14, accent, true));
+            String[] actions = {"Registrar entrada", "Registrar saída para almoço", "Registrar retorno", "Registrar saída"};
+            primaryPunchButton = wide(header, actions[slot], true, () -> registerPrimaryPunch(slot));
+            if (!isWorkday) add(header, label("Dia não útil: horas registradas contam como extra.", 12, muted, false));
+        } else if (!isToday) {
+            wide(header, "Voltar para hoje", false, () -> { clearSnackbar(); date = LocalDate.now(); show(); });
         }
 
         if (isToday && Hours.lunchActive(p)) {
             LinearLayout lunch = card();
-            add(lunch, label("Intervalo de almoço", 18, fg, true));
+            add(lunch, iconLabel("Intervalo de almoço", R.drawable.ui_coffee, fg, 16));
+            gap(lunch, 8);
             int due = Hours.expectedReturn(p, store.lunchDuration());
             if (due >= 0) {
-                add(lunch, label("Retorno previsto", 14, muted, false));
-                add(lunch, metric(Hours.clock(due), 24, accent));
                 lunchTimer = metric("", 24, fg);
                 add(lunch, lunchTimer);
+                lunchCaption = label("Tempo restante", 12, muted, false);
+                add(lunch, lunchCaption);
+                gap(lunch, 8);
+                add(lunch, label("Retorno previsto: " + Hours.clock(due), 14, accent, true));
+                gap(lunch, 8);
+                lunchProgress = progressBar(lunch, "Progresso do intervalo");
             } else {
                 add(lunch, label("Retorno fora do dia: ajuste o registro.", 14, muted, false));
             }
         }
 
-        LinearLayout stats = card();
-        add(stats, label("Horas trabalhadas", 13, muted, false));
-        worked = metric("", 32, (!isWorkday && !hasAny) ? muted : fg);
-        add(stats, worked);
-
         int target = store.dayTarget(date);
-        String metaText = (!isWorkday && target == 0)
-                ? "Meta: " + Hours.duration(0) + " (dia não útil)"
-                : "Meta: " + Hours.duration(target);
-        add(stats, label(metaText, 14, muted, false));
-
         int total = Hours.worked(p);
+        LinearLayout stats = cardSurface();
+        add(stats, iconLabel("Horas trabalhadas", R.drawable.ui_clock, muted, 12));
+        gap(stats, 8);
+        worked = metric("", 20, (!isWorkday && !hasAny) ? muted : fg);
+        add(stats, worked);
+        add(stats, label(target > 0 ? "Meta: " + Hours.duration(target) : "Sem meta (dia não útil)", 12, muted, false));
+        if (target > 0 && (isToday || total >= 0)) {
+            gap(stats, 8);
+            workProgress = progressBar(stats, "Progresso da meta diária");
+            workProgressCaption = label("", 12, muted, false);
+            add(stats, workProgressCaption);
+        }
+        LinearLayout bankCard = cardSurface();
+        add(bankCard, iconLabel("Banco de horas", R.drawable.ui_wallet, muted, 12));
+        gap(bankCard, 8);
+        int bank = balance(null);
+        add(bankCard, metric(Hours.balance(bank), 20, balanceColor(bank)));
+        add(bankCard, label("Saldo dos dias completos", 12, muted, false));
         if (total >= 0) {
-            add(stats, label("Saldo do dia", 14, muted, false));
-            add(stats, metric(Hours.balance(total - target), 18, balanceColor(total - target)));
+            gap(bankCard, 8);
+            add(bankCard, label("Saldo do dia", 12, muted, false));
+            add(bankCard, metric(Hours.balance(total - target), 16, balanceColor(total - target)));
         } else if (target > 0) {
             int out = Hours.expectedExit(p, target);
             if (out >= 0) {
-                add(stats, label("Saída prevista", 14, muted, false));
-                add(stats, metric(Hours.clock(out), 20, accent));
+                gap(bankCard, 8);
+                add(bankCard, label("Saída prevista", 12, muted, false));
+                add(bankCard, metric(Hours.clock(out), 20, accent));
             }
         }
-        gap(stats, 8);
-        add(stats, label("Banco de horas registrado", 14, muted, false));
-        int bank = balance(null);
-        add(stats, metric(Hours.balance(bank), 20, balanceColor(bank)));
+        bento(stats, bankCard);
 
         LinearLayout punches = card();
         add(punches, label("Registros do dia", 18, fg, true));
         gap(punches, 8);
+        int[] icons = {R.drawable.ui_enter, R.drawable.ui_coffee, R.drawable.ui_enter, R.drawable.ui_exit};
         for (int i = 0; i < 4; i++) {
             final int slot = i;
+            if (i > 0) divider(punches);
             LinearLayout row = horizontal();
-            LinearLayout left = vertical();
-            add(left, label(Hours.LABELS[i], 14, muted, false));
-            add(left, metric(Hours.clock(p[i]), 20, p[i] < 0 ? muted : fg));
-            row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-            Button edit = button(p[i] < 0 ? "Adicionar" : "Editar", false, () -> pickSlot(slot));
-            edit.setContentDescription((p[i] < 0 ? "Adicionar " : "Editar ") + Hours.LABELS[i]);
-            row.addView(edit);
+            row.setMinimumHeight(dimension(R.dimen.precision_touch_target));
+            TextView name = iconLabel(Hours.LABELS[i], icons[i], p[i] < 0 ? muted : fg, 13);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView value = metric(Hours.clock(p[i]), 16, p[i] < 0 ? muted : fg);
+            value.setPadding(dp(4), 0, dp(4), 0);
+            row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+            row.addView(iconButton(p[i] < 0 ? R.drawable.ui_plus : R.drawable.ui_edit,
+                    (p[i] < 0 ? "Adicionar " : "Editar ") + Hours.LABELS[i], () -> pickSlot(slot)));
             add(punches, row);
-            gap(punches, 8);
         }
+        gap(punches, 8);
         add(punches, label("Registre também no sistema oficial da empresa.", 12, muted, false));
     }
 
     private void registerPrimaryPunch(int slot) {
-        long nowMs = SystemClock.elapsedRealtime();
-        if (nowMs < primaryLockUntil) return;
-
+        if (SystemClock.elapsedRealtime() < primaryLockUntil || punchConfirmationOpen) return;
         final LocalDate targetDate = date;
         final int[] previous = store.read(targetDate);
-        int[] updated = Arrays.copyOf(previous, 4);
+        if (!targetDate.equals(LocalDate.now()) || JourneyUi.nextSlot(previous) != slot) return;
         int minutes = now();
+        int[] updated = Arrays.copyOf(previous, 4);
         updated[slot] = minutes;
-
-        if (!store.save(targetDate, updated)) {
-            toast("Confira a ordem dos horários.");
-            return;
-        }
-
-        primaryLockUntil = nowMs + PRIMARY_DEBOUNCE_MS;
-        snackbarText = Hours.LABELS[slot] + " registrada às " + Hours.clock(minutes);
-        snackbarUntil = nowMs + SNACKBAR_DURATION_MS;
-        snackbarUndo = () -> {
-            store.save(targetDate, previous);
+        if (!Hours.valid(updated)) { toast("Confira a ordem dos horários."); return; }
+        confirmAtypical(previous, updated, slot, targetDate, () -> {
+            if (!targetDate.equals(LocalDate.now()) || !Arrays.equals(previous, store.read(targetDate))) {
+                toast("Os registros mudaram. Tente novamente.");
+                show();
+                return;
+            }
+            if (!store.save(targetDate, updated)) { toast("Não foi possível salvar."); return; }
+            primaryLockUntil = SystemClock.elapsedRealtime() + PRIMARY_DEBOUNCE_MS;
+            snackbarText = Hours.LABELS[slot] + " registrada às " + Hours.clock(minutes);
+            snackbarUntil = SystemClock.elapsedRealtime() + SNACKBAR_DURATION_MS;
+            snackbarUndo = () -> {
+                if (!Arrays.equals(updated, store.read(targetDate))) {
+                    toast("Os registros mudaram; não foi possível desfazer.");
+                    clearSnackbar(); show(); return;
+                }
+                store.save(targetDate, previous);
+                ReminderReceiver.scheduleAll(this);
+                primaryLockUntil = 0L;
+                clearSnackbar();
+                date = targetDate;
+                show();
+            };
             ReminderReceiver.scheduleAll(this);
-            primaryLockUntil = 0L;
-            clearSnackbar();
-            date = targetDate;
             show();
-        };
+        });
+    }
 
-        ReminderReceiver.scheduleAll(this);
-        show();
+    private void confirmAtypical(int[] before, int[] after, int slot, LocalDate targetDate, Runnable accept) {
+        int warning = JourneyUi.warning(before, after, slot, store.lunchDuration(), store.dayTarget(targetDate));
+        if (warning == JourneyUi.NONE) { accept.run(); return; }
+        if (punchConfirmationOpen) return;
+        String message = warning == JourneyUi.EARLY_RETURN
+                ? "O retorno está pelo menos 15 minutos antes do intervalo previsto. Deseja registrar mesmo assim?"
+                : "A jornada registrada está abaixo de metade da meta diária ou tem duração zero. Deseja salvar mesmo assim?";
+        punchConfirmationOpen = true;
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.AppDialogTheme)
+                .setTitle("Confirmar registro")
+                .setMessage(message)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Confirmar", (d, w) -> accept.run())
+                .create();
+        dialog.setOnDismissListener(d -> punchConfirmationOpen = false);
+        dialog.show();
+        styleDialogButtons(dialog, false);
     }
 
     private int balance(YearMonth monthFilter) {
@@ -562,15 +743,21 @@ public class MainActivity extends Activity {
     }
 
     private void saveSlot(int slot, int minutes) {
-        int[] p = store.read(date);
-        p[slot] = minutes;
-        if (!store.save(date, p)) {
-            toast("Confira a ordem dos horários.");
-            return;
-        }
-        clearSnackbar();
-        ReminderReceiver.scheduleAll(this);
-        show();
+        final LocalDate targetDate = date;
+        int[] previous = store.read(targetDate);
+        int[] updated = Arrays.copyOf(previous, 4);
+        updated[slot] = minutes;
+        if (!Hours.valid(updated)) { toast("Confira a ordem dos horários."); return; }
+        if (Arrays.equals(previous, updated)) return;
+        confirmAtypical(previous, updated, slot, targetDate, () -> {
+            if (!Arrays.equals(previous, store.read(targetDate))) {
+                toast("Os registros mudaram. Tente novamente."); show(); return;
+            }
+            if (!store.save(targetDate, updated)) { toast("Não foi possível salvar."); return; }
+            clearSnackbar();
+            ReminderReceiver.scheduleAll(this);
+            show();
+        });
     }
 
     private void styleDialogButtons(AlertDialog dialog, boolean neutralDanger) {
@@ -634,89 +821,90 @@ public class MainActivity extends Activity {
     private void history() {
         LinearLayout c = card();
         LinearLayout bar = horizontal();
-        Button prevMonth = button("‹", false, () -> {
-            month = month.minusMonths(1);
-            show();
-        });
-        prevMonth.setContentDescription("Mês anterior");
-        bar.addView(prevMonth);
-
-        TextView m = label(month.format(monthFormat), 17, fg, true);
+        bar.addView(iconButton(R.drawable.ui_left, "Mês anterior", () -> { month = month.minusMonths(1); show(); }));
+        TextView m = label(month.format(monthFormat), 18, fg, true);
         m.setGravity(Gravity.CENTER);
         weighted(bar, m);
-
-        Button nextMonth = button("›", false, () -> {
-            if (month.isBefore(YearMonth.now())) {
-                month = month.plusMonths(1);
-                show();
-            }
+        Button nextMonth = iconButton(R.drawable.ui_right, "Próximo mês", () -> {
+            if (month.isBefore(YearMonth.now())) { month = month.plusMonths(1); show(); }
         });
-        nextMonth.setContentDescription("Próximo mês");
         setButtonEnabled(nextMonth, month.isBefore(YearMonth.now()));
         bar.addView(nextMonth);
-
         add(c, bar);
-        gap(c, 8);
-        add(c, label("Saldo do mês", 14, muted, false));
-        int monthBalance = balance(month);
-        add(c, metric(Hours.balance(monthBalance), 32, balanceColor(monthBalance)));
+        gap(c, 12);
 
+        int monthBalance = balance(month);
         int total = 0, complete = 0, pending = 0;
         for (LocalDate d : store.dates()) {
             if (YearMonth.from(d).equals(month)) {
                 int w = Hours.worked(store.read(d));
-                if (w >= 0) {
-                    total += w;
-                    complete++;
-                } else {
-                    pending++;
-                }
+                if (w >= 0) { total += w; complete++; }
+                else pending++;
             }
         }
-        add(c, label(Hours.monthSummary(total, complete, pending), 13, muted, false));
+        add(c, label("Saldo do mês", 13, muted, false));
+        add(c, metric(Hours.balance(monthBalance), 32, balanceColor(monthBalance)));
         gap(c, 8);
+        add(c, label(Hours.monthSummary(total, complete, pending), 13, muted, false));
+        gap(c, 12);
         wide(c, "Exportar todos os registros (CSV)", false, this::export);
         wide(c, "Escolher uma data", false, () -> {
             LocalDate n = LocalDate.now();
             DatePickerDialog dialog = new DatePickerDialog(
                     this, R.style.AppDialogTheme,
-                    (v, y, mo, day) -> {
-                        date = LocalDate.of(y, mo + 1, day);
-                        page = "Hoje";
-                        show();
-                    },
+                    (v, y, mo, day) -> { date = LocalDate.of(y, mo + 1, day); page = "Hoje"; show(); },
                     n.getYear(), n.getMonthValue() - 1, n.getDayOfMonth());
-            dialog.setButton(DialogInterface.BUTTON_POSITIVE, "OK", dialog);
+            dialog.setButton(DialogInterface.BUTTON_POSITIVE, "Selecionar", dialog);
             dialog.setButton(DialogInterface.BUTTON_NEGATIVE, "Cancelar", dialog);
             dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
             dialog.show();
             styleDialogButtons(dialog, false);
         });
 
+        LinearLayout a = cardSurface();
+        add(a, label("Horas no mês", 12, muted, false));
+        gap(a, 4);
+        add(a, metric(Hours.duration(total), 20, fg));
+        LinearLayout b = cardSurface();
+        add(b, label("Dias registrados", 12, muted, false));
+        gap(b, 4);
+        add(b, metric(String.valueOf(complete + pending), 20, fg));
+        add(b, label(complete + " completos · " + pending + " pendentes", 12, muted, false));
+        bento(a, b);
+
         if (complete + pending == 0) {
             LinearLayout empty = card();
-            add(empty, label("Nenhum registro neste mês", 18, fg, true));
+            add(empty, iconLabel("Nenhum registro neste mês", R.drawable.ui_calendar, fg, 16));
             gap(empty, 8);
             add(empty, label("Escolha outra data ou registre sua jornada na tela Hoje.", 14, muted, false));
             gap(empty, 12);
             wide(empty, "Voltar para hoje", false, () -> { date = LocalDate.now(); page = "Hoje"; show(); });
             return;
         }
+        LinearLayout entries = card();
+        add(entries, label("Registros do mês", 18, fg, true));
+        gap(entries, 8);
+        boolean first = true;
         for (LocalDate d : store.dates()) {
-            if (YearMonth.from(d).equals(month)) {
-                LinearLayout entry = card();
-                int[] p = store.read(d);
-                int w = Hours.worked(p);
-                add(entry, label(d.format(dateFormat), 16, fg, true));
-                add(entry, metric(String.join("  ·  ", Hours.clock(p[0]), Hours.clock(p[1]), Hours.clock(p[2]), Hours.clock(p[3])), 14, muted));
-                add(entry, label(w < 0 ? "Registro incompleto" : Hours.duration(w) + "   |   " + Hours.balance(w - store.dayTarget(d)), 16, w < 0 ? badgePendingFg : balanceColor(w - store.dayTarget(d)), true));
-                gap(entry, 8);
-                wide(entry, "Ver / editar", false, () -> {
-                    date = d;
-                    page = "Hoje";
-                    show();
-                });
-            }
+            if (!YearMonth.from(d).equals(month)) continue;
+            if (!first) divider(entries);
+            first = false;
+            int[] p = store.read(d);
+            int w = Hours.worked(p);
+            LinearLayout entry = vertical();
+            entry.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout row = horizontal();
+            LinearLayout details = vertical();
+            add(details, label(d.format(dateFormat), 14, fg, true));
+            add(details, label(w < 0 ? "Registro incompleto" : Hours.duration(w), 12, w < 0 ? badgePendingFg : muted, false));
+            if (w >= 0) add(details, metric(Hours.balance(w - store.dayTarget(d)), 14, balanceColor(w - store.dayTarget(d))));
+            row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(iconButton(R.drawable.ui_right, "Ver ou editar " + d.format(dateFormat), () -> {
+                date = d; page = "Hoje"; show();
+            }));
+            add(entry, row);
+            timeline(entry, p);
+            add(entries, entry);
         }
     }
 

@@ -18,3 +18,7 @@ Compare os recursos do SHA fixado com a nova versão, copie os arquivos gerados 
 - [ ] Conferir contraste real, foco, TalkBack, escala de fonte, telas estreitas, rotação e tema do sistema claro/escuro.
 - [ ] Atualizar release assinada sobre v0.1.3 sem desinstalar, conferir registros existentes.
 - [ ] Não considerar o CI unitário/lint como teste visual ou instrumental completo.
+
+## Evolução v0.1.6
+
+Bento responsivo (colunas empilhadas em telas estreitas ou fontes ampliadas), navegação de 64dp com vetores locais, timeline, progresso, ações de edição compactas de 48dp e snackbar fora do ScrollView. O modo dev permanece intacto. Testar locale pt-BR com sistema em inglês, datas e edição, cancelar/confirmar registros atípicos, rotação, fontScale, TalkBack, histórico vazio/completo, e atualização assinada sem desinstalar. Os ícones são vetores locais de traço consistente, sem dependência de biblioteca externa. Testes JVM validam regras puras de apresentação; visual e notificações exigem aparelho.

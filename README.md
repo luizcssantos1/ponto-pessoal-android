@@ -24,7 +24,11 @@ Em Ajustes, toque sete vezes seguidas sobre a versão no rodapé. Ative o toggle
 
 As notificações de teste usam o canal real e o mesmo código de entrega, com prefixo [TESTE], IDs distintos e armazenamento separado. Não criam batidas, não alteram o banco de horas nem o agendamento de produção. A tela informa permissões, canal, tipo de alarme e resultado da solicitação; a entrega visual/sonora deve ser confirmada no dispositivo. Alarmes aproximados e políticas de bateria podem atrasar o disparo. Um teste agendado é cancelado ao reiniciar/atualizar. O modo desenvolvedor está disponível na release, desativado por padrão.
 
-## CI/CD (v0.1.5)
+## Evolução visual (v0.1.6)
+
+Cabeçalho compacto, navegação com ícones nativos, timeline das quatro batidas, progresso de jornada e intervalo, Bento responsivo, registros compactos e resumo mensal. Calendário e seletor de horário usam contexto pt-BR. Snackbar ocupa espaço próprio, preservando o acesso à lista. Confirmações não bloqueantes: retorno pelo menos 15 minutos antes do intervalo configurado, saída com menos de metade da meta diária ou jornada zerada. O horário é capturado no toque e só gravado após confirmação; cancelar não altera os dados. Edições de retorno/saída também verificam essas condições. Nenhuma mudança no cálculo de horas nem no modo dev.
+
+## CI/CD (v0.1.6)
 
 | Workflow | Gatilho | Resultado |
 | --- | --- | --- |
@@ -53,7 +57,7 @@ Não compartilhe as senhas ou a chave nem envie esses arquivos ao repositório. 
 
 ### Publicar uma release
 
-Versão atual 0.1.5, versionCode 6. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.5. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.5; git push origin v0.1.5).
+Versão atual 0.1.6, versionCode 7. Com código na branch principal e secrets cadastrados, abra Actions → Android - Release → Run workflow, selecione main e informe v0.1.6. A pipeline cria a tag após validar e assinar o APK. Alternativamente, crie e envie a tag via Git (git tag v0.1.6; git push origin v0.1.6).
 
 Não crie uma release manualmente com a mesma tag: a pipeline é responsável pela publicação. Em próximas versões, aumente versionCode e versionName em app/build.gradle. Depois do sucesso, baixe o APK em [Releases](https://github.com/luizcssantos1/ponto-pessoal-android/releases). O release contém APK assinado e SHA256SUMS.txt. Atualizações com mesmo ID e chave e versionCode crescente preservam os dados sem desinstalar. O debug não migra automaticamente ao release. CSV não é backup restaurável.
 
