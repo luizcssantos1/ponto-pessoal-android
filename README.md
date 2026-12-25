@@ -1,5 +1,7 @@
 # Ponto Pessoal — Android
 
+**[Manual operacional / Operations handbook](docs/OPERATIONS.md)** — contas, responsabilidades, processos, execução, validação e recuperação.
+
 [![Android CI](https://github.com/luizcssantos1/ponto-pessoal-android/actions/workflows/build.yml/badge.svg)](https://github.com/luizcssantos1/ponto-pessoal-android/actions/workflows/build.yml)
 
 MVP de controle pessoal de jornada, independente do sistema de ponto da empresa. Não registra pontos oficiais e não substitui o sistema do empregador. Sem anúncios, servidor, login ou acesso à internet.
