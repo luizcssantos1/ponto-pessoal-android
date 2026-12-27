@@ -88,11 +88,11 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
         ui = new UiKit(this, palette);
         calendarDialogs = new CalendarDialogs(ui, this);
         restoreState(b);
-        configureSystemBars();
 
         ReminderReceiver.channel(this);
         LeaveReminder.channel(this);
         show();
+        configureSystemBars();
 
         if (!store.prefs.getBoolean("asked_notifications", false)) {
             store.prefs.edit().putBoolean("asked_notifications", true).apply();
@@ -100,6 +100,12 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
             }
         }
+    }
+
+    @Override
+    public void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        configureSystemBars();
     }
 
     private void restoreState(Bundle b) {
@@ -130,18 +136,19 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
     @SuppressWarnings("deprecation")
     private void configureSystemBars() {
         Window window = getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
         if (Build.VERSION.SDK_INT < 35) {
             window.setStatusBarColor(palette.bg);
             window.setNavigationBarColor(palette.bg);
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = window.getInsetsController();
+            WindowInsetsController controller = decor.getWindowInsetsController();
             if (controller != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 controller.setSystemBarsAppearance(palette.dark ? 0 : mask, mask);
             }
         } else {
-            View decor = window.getDecorView();
             int flags = decor.getSystemUiVisibility();
             int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= 27) lightFlags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
