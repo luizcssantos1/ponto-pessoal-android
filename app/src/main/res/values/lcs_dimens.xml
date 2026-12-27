@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LCS Cloud Design System — espaçamentos, raios e alvos de toque mobile. -->
+<resources>
+    <dimen name="lcs_space_2">8dp</dimen>
+    <dimen name="lcs_space_4">16dp</dimen>
+    <dimen name="lcs_radius_control">8dp</dimen>
+    <dimen name="lcs_radius_card">12dp</dimen>
+    <dimen name="lcs_touch_target">48dp</dimen>
+    <dimen name="lcs_card_padding">16dp</dimen>
+    <dimen name="lcs_grid_gap">12dp</dimen>
+</resources>

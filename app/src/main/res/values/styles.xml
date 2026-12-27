@@ -1,41 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <!-- Tema padrão acompanha o modo do sistema (claro em values/, escuro em values-night/). -->
+    <style name="AppTheme" parent="AppThemeLight" />
+
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowLightStatusBar">false</item>
-        <!-- Native dark Material theme already uses light navigation icons on a dark bar. -->
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:colorPrimary">@color/panel</item>
-        <item name="android:colorPrimaryDark">@color/bg</item>
-        <item name="android:colorAccent">@color/precision_emerald_accent_text</item>
-        <item name="android:textColorPrimary">@color/fg</item>
-        <item name="android:textColorSecondary">@color/muted</item>
-        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
-        <item name="android:timePickerDialogTheme">@style/AppDialogTheme</item>
-        <item name="android:datePickerDialogTheme">@style/AppDialogTheme</item>
+        <item name="android:windowBackground">@color/lcs_dark_bg</item>
+        <item name="android:colorBackground">@color/lcs_dark_bg</item>
+        <item name="android:statusBarColor">@color/lcs_dark_bg</item>
+        <item name="android:navigationBarColor">@color/lcs_dark_bg</item>
+        <item name="android:colorPrimary">@color/lcs_dark_surface</item>
+        <item name="android:colorPrimaryDark">@color/lcs_dark_bg</item>
+        <item name="android:colorAccent">@color/lcs_dark_accent_text</item>
+        <item name="android:textColorPrimary">@color/lcs_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/lcs_dark_text_secondary</item>
+        <item name="android:alertDialogTheme">@style/AppDialogThemeDark</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialogThemeDark</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialogThemeDark</item>
     </style>
 
-    <style name="AppDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorBackground">@color/panel</item>
-        <item name="android:colorPrimary">@color/bg</item>
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:textColorPrimary">@color/fg</item>
-        <item name="android:textColorSecondary">@color/muted</item>
-        <item name="android:timePickerStyle">@style/AppTimePicker</item>
-        <item name="android:datePickerStyle">@style/AppDatePicker</item>
+    <style name="AppDialogThemeDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/lcs_dark_surface</item>
+        <item name="android:colorPrimary">@color/lcs_dark_bg</item>
+        <item name="android:colorAccent">@color/lcs_dark_accent_text</item>
+        <item name="android:textColorPrimary">@color/lcs_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/lcs_dark_text_secondary</item>
+        <item name="android:timePickerStyle">@style/AppTimePickerDark</item>
+        <item name="android:datePickerStyle">@style/AppDatePickerDark</item>
     </style>
 
-    <style name="AppTimePicker" parent="@android:style/Widget.Material.TimePicker">
-        <item name="android:headerBackground">@color/bg</item>
-        <item name="android:numbersBackgroundColor">@color/bg</item>
-        <item name="android:numbersSelectorColor">@color/accent_selector</item>
-        <item name="android:numbersTextColor">@color/fg</item>
+    <style name="AppTimePickerDark" parent="@android:style/Widget.Material.TimePicker">
+        <item name="android:headerBackground">@color/lcs_dark_bg</item>
+        <item name="android:numbersBackgroundColor">@color/lcs_dark_bg</item>
+        <item name="android:numbersSelectorColor">@color/lcs_dark_picker_selector</item>
+        <item name="android:numbersTextColor">@color/lcs_dark_text_primary</item>
     </style>
 
-    <style name="AppDatePicker" parent="@android:style/Widget.Material.DatePicker">
-        <item name="android:headerBackground">@color/bg</item>
+    <style name="AppDatePickerDark" parent="@android:style/Widget.Material.DatePicker">
+        <item name="android:headerBackground">@color/lcs_dark_bg</item>
+    </style>
+
+    <style name="AppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">@color/lcs_light_bg</item>
+        <item name="android:colorBackground">@color/lcs_light_bg</item>
+        <item name="android:statusBarColor">@color/lcs_light_bg</item>
+        <item name="android:navigationBarColor">@color/lcs_light_bg</item>
+        <item name="android:colorPrimary">@color/lcs_light_surface</item>
+        <item name="android:colorPrimaryDark">@color/lcs_light_bg</item>
+        <item name="android:colorAccent">@color/lcs_light_accent_text</item>
+        <item name="android:textColorPrimary">@color/lcs_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/lcs_light_text_secondary</item>
+        <item name="android:alertDialogTheme">@style/AppDialogThemeLight</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialogThemeLight</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialogThemeLight</item>
+    </style>
+
+    <style name="AppDialogThemeLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">@color/lcs_light_surface</item>
+        <item name="android:colorPrimary">@color/lcs_light_accent_text</item>
+        <item name="android:colorAccent">@color/lcs_light_accent_text</item>
+        <item name="android:textColorPrimary">@color/lcs_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/lcs_light_text_secondary</item>
+        <item name="android:timePickerStyle">@style/AppTimePickerLight</item>
+        <item name="android:datePickerStyle">@style/AppDatePickerLight</item>
+    </style>
+
+    <style name="AppTimePickerLight" parent="@android:style/Widget.Material.Light.TimePicker">
+        <item name="android:headerBackground">@color/lcs_light_accent_text</item>
+        <item name="android:numbersBackgroundColor">@color/lcs_light_elevated</item>
+        <item name="android:numbersSelectorColor">@color/lcs_light_picker_selector</item>
+        <item name="android:numbersTextColor">@color/lcs_light_text_primary</item>
+    </style>
+
+    <style name="AppDatePickerLight" parent="@android:style/Widget.Material.Light.DatePicker">
+        <item name="android:headerBackground">@color/lcs_light_accent_text</item>
     </style>
 </resources>
