@@ -143,6 +143,7 @@ final class SettingsScreen {
                     return;
                 }
                 store.prefs.edit().putInt("target", h * 60 + m).apply();
+                ReminderReceiver.scheduleAll(ui.activity);
                 host.refreshAll();
             }, null);
         });
@@ -171,6 +172,8 @@ final class SettingsScreen {
                         host.refreshAll();
                     }, null));
         }
+        ui.add(c, ui.label("Após registrar o retorno do almoço, o lembrete de saída passa a usar a saída prevista do dia.", 13, pal.muted, false));
+        ui.gap(c, 8);
 
         ui.add(c, ui.label("Dias úteis e lembretes", 14, pal.muted, false));
         ui.gap(c, 8);
