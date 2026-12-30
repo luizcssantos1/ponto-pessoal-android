@@ -41,6 +41,7 @@ final class DevNotifications {
 
     static void cancel(Context c, String message) {
         cancelAlarm(c);
+        AlarmRingService.stop(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         for (int slot : new int[]{0, 2, 3, DevTestPolicy.LEAVE}) nm.cancel(DevTestPolicy.notificationId(slot));
         prefs(c).edit().putString("status", message).apply();

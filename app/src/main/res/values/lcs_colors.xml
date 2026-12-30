@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LCS Cloud Design System — tokens oficiais (Claro Papel + Escuro Petróleo). -->
+<resources>
+    <!-- Modo Escuro — Petróleo (faixa escura lcsclouds.com.br) -->
+    <color name="lcs_dark_bg">#132D3B</color>
+    <color name="lcs_dark_surface">#173A49</color>
+    <color name="lcs_dark_elevated">#1D4657</color>
+    <color name="lcs_dark_hover">#245468</color>
+    <color name="lcs_dark_border_subtle">#2E5A64</color>
+    <color name="lcs_dark_border_control">#93C5BA</color>
+    <color name="lcs_dark_focus">#D4EB73</color>
+    <color name="lcs_dark_text_primary">#FFFFFF</color>
+    <color name="lcs_dark_text_secondary">#C8E8DF</color>
+    <color name="lcs_dark_accent_text">#B8ECDB</color>
+    <color name="lcs_dark_accent_subtle">#24B8ECDB</color>
+    <color name="lcs_dark_cta_fill">#D4EB73</color>
+    <color name="lcs_dark_cta_hover">#C4DC60</color>
+    <color name="lcs_dark_cta_border">#D4EB73</color>
+    <color name="lcs_dark_text_on_cta">#132D3B</color>
+    <color name="lcs_dark_status_success">#B8ECDB</color>
+    <color name="lcs_dark_status_success_bg">#1A4D43</color>
+    <color name="lcs_dark_status_warning">#F6C86E</color>
+    <color name="lcs_dark_status_warning_bg">#443618</color>
+    <color name="lcs_dark_status_danger">#F9B4AC</color>
+    <color name="lcs_dark_status_danger_bg">#4B2226</color>
+    <color name="lcs_dark_picker_selector">#096E69</color>
+
+    <!-- Modo Claro — Papel (superfície principal lcsclouds.com.br) -->
+    <color name="lcs_light_bg">#F7F6EF</color>
+    <color name="lcs_light_surface">#FFFFFF</color>
+    <color name="lcs_light_elevated">#EDF6F2</color>
+    <color name="lcs_light_hover">#D6E8E0</color>
+    <color name="lcs_light_border_subtle">#CBD6D1</color>
+    <color name="lcs_light_border_control">#132D3B</color>
+    <color name="lcs_light_focus">#A44C08</color>
+    <color name="lcs_light_text_primary">#132D3B</color>
+    <color name="lcs_light_text_secondary">#4D626B</color>
+    <color name="lcs_light_accent_text">#096E69</color>
+    <color name="lcs_light_accent_subtle">#D7F3E2</color>
+    <color name="lcs_light_cta_fill">#D4EB73</color>
+    <color name="lcs_light_cta_hover">#C4DC60</color>
+    <color name="lcs_light_cta_border">#132D3B</color>
+    <color name="lcs_light_text_on_cta">#132D3B</color>
+    <color name="lcs_light_status_success">#155B39</color>
+    <color name="lcs_light_status_success_bg">#D7F3E2</color>
+    <color name="lcs_light_status_warning">#6E4B0A</color>
+    <color name="lcs_light_status_warning_bg">#F7E8C2</color>
+    <color name="lcs_light_status_danger">#8A2B2B</color>
+    <color name="lcs_light_status_danger_bg">#F9DCD8</color>
+    <color name="lcs_light_picker_selector">#096E69</color>
+</resources>
