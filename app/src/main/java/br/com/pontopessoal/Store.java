@@ -146,6 +146,14 @@ final class Store {
         return prefs.getBoolean("reminders", true);
     }
 
+    boolean alarmSound() {
+        return prefs.getBoolean("alarm_sound", false);
+    }
+
+    void setAlarmSound(boolean enabled) {
+        prefs.edit().putBoolean("alarm_sound", enabled).apply();
+    }
+
     String themeMode() {
         return ThemeMode.normalize(prefs.getString(ThemeMode.PREF_KEY, ThemeMode.SYSTEM));
     }

@@ -46,4 +46,18 @@ public class ReminderPolicyTest {
         assertEquals("Saída • Registre no sistema da empresa.",
                 ReminderPolicy.exitMessage(new int[]{1200, 1260, 1320, -1}, 480));
     }
+
+    @Test
+    public void alarmRingsOnlyForEntryLunchReturnAndExitWhenEnabled() {
+        assertTrue(ReminderPolicy.shouldRingAlarm(0, true));
+        assertFalse(ReminderPolicy.shouldRingAlarm(1, true));
+        assertTrue(ReminderPolicy.shouldRingAlarm(2, true));
+        assertTrue(ReminderPolicy.shouldRingAlarm(3, true));
+        assertFalse(ReminderPolicy.shouldRingAlarm(DevTestPolicy.LEAVE, true));
+
+        assertFalse(ReminderPolicy.shouldRingAlarm(0, false));
+        assertFalse(ReminderPolicy.shouldRingAlarm(2, false));
+        assertFalse(ReminderPolicy.shouldRingAlarm(3, false));
+        assertFalse(BackupCodec.managed("alarm_sound"));
+    }
 }

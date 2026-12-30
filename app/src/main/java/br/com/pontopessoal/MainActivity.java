@@ -34,6 +34,7 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
 
     private DayScreen.Handles dayHandles;
     private SettingsScreen.Handles settingsHandles;
+    private LinearLayout alarmBanner;
     private LinearLayout snackbarView;
     private TextView snackbarMessage, snackbarAction;
 
@@ -55,6 +56,7 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
         public void run() {
             DayScreen.refreshClock(ui, dayHandles, store, date);
             refreshDevStatus();
+            syncAlarmBanner();
             if (dayHandles != null && dayHandles.leaveDueCard != null && !LocalDate.now().equals(dayHandles.lastLeaveUiDay)) {
                 DayScreen.refreshLeaveDue(ui, dayHandles, MainActivity.this);
             }
@@ -85,6 +87,10 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
         setTheme(palette.activityTheme);
         super.onCreate(b);
 
+        if (getIntent() != null && getIntent().getBooleanExtra(AlarmRingService.EXTRA_STOP_ALARM, false)) {
+            AlarmRingService.stop(this);
+        }
+
         ui = new UiKit(this, palette);
         calendarDialogs = new CalendarDialogs(ui, this);
         restoreState(b);
@@ -99,6 +105,22 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 14);
             }
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(AlarmRingService.EXTRA_STOP_ALARM, false)) {
+            AlarmRingService.stop(this);
+            syncAlarmBanner();
+        }
+    }
+
+    private void syncAlarmBanner() {
+        if (alarmBanner != null) {
+            alarmBanner.setVisibility(AlarmRingService.isRinging() ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -161,6 +183,7 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
         super.onResume();
         ReminderReceiver.scheduleAll(this);
         refreshPermissionStatuses();
+        syncAlarmBanner();
         DayScreen.refreshLeaveDue(ui, dayHandles, this);
         syncTransientUi();
         handler.removeCallbacks(tick);
@@ -264,6 +287,20 @@ public class MainActivity extends Activity implements DayScreen.Host, HistoryScr
         }));
         ui.add(root, top);
         ui.gap(root, 8);
+
+        alarmBanner = ui.horizontal();
+        alarmBanner.setBackground(ui.bordered(palette.badgePendingBg, ui.dim(R.dimen.lcs_radius_control), palette.badgePendingFg, ui.dp(1)));
+        alarmBanner.setPadding(ui.dp(12), ui.dp(8), ui.dp(8), ui.dp(8));
+        alarmBanner.addView(ui.iconLabel("Alarme tocando", R.drawable.ui_bell, palette.badgePendingFg, 14),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        alarmBanner.addView(ui.button("Parar alarme", true, () -> {
+            AlarmRingService.stop(this);
+            show();
+        }));
+        alarmBanner.setVisibility(AlarmRingService.isRinging() ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(-1, -2);
+        bannerLp.bottomMargin = ui.dp(8);
+        root.addView(alarmBanner, bannerLp);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);

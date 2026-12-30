@@ -24,6 +24,13 @@ final class ReminderPolicy {
         return expected < 1440;
     }
 
+    static final long AUTO_STOP_MS = 60_000L;
+
+    /** Apenas Entrada (0), Retorno do almoço (2) e Saída prevista (3) tocam como alarme sonoro. */
+    static boolean shouldRingAlarm(int slot, boolean alarmEnabled) {
+        return alarmEnabled && (slot == 0 || slot == 2 || slot == 3);
+    }
+
     /** Mensagem da notificação de saída (informa a saída prevista quando disponível). */
     static String exitMessage(int[] punches, int target) {
         int expected = Hours.expectedExit(punches, target);

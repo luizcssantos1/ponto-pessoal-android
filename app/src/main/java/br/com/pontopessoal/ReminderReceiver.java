@@ -17,6 +17,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     static void channel(Context c) {
         NotificationManager n = c.getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel(CHANNEL, "Lembretes de ponto", NotificationManager.IMPORTANCE_HIGH));
+        AlarmRingService.ensureChannels(c);
     }
 
     static void scheduleAll(Context c) {
@@ -34,6 +35,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         a.cancel(pending(c, i, null));
         if (!s.reminders() || i == 1) return;
         ZonedDateTime now = ZonedDateTime.now();
+        boolean useAlarmClock = ReminderPolicy.shouldRingAlarm(i, s.alarmSound());
         if (i == 2) {
             LocalDate d = now.toLocalDate();
             if (d.isBefore(minDate)) return;
@@ -41,7 +43,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             int m = Hours.expectedReturn(p, s.lunchDuration());
             if (!Hours.lunchActive(p) || m < 0) return;
             ZonedDateTime at = d.atTime(m / 60, m % 60).atZone(now.getZone());
-            if (at.isAfter(now)) setAlarm(a, pending(c, i, d), at.toInstant().toEpochMilli());
+            if (at.isAfter(now)) setAlarm(c, a, pending(c, i, d), at.toInstant().toEpochMilli(), useAlarmClock);
             return;
         }
         int scheduled = s.schedule(i);
@@ -55,7 +57,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             ZonedDateTime at = d.atTime(m / 60, m % 60).atZone(now.getZone());
             if (!at.isAfter(now)) continue;
             PendingIntent pi = pending(c, i, d);
-            setAlarm(a, pi, at.toInstant().toEpochMilli());
+            setAlarm(c, a, pi, at.toInstant().toEpochMilli(), useAlarmClock);
             return;
         }
     }
@@ -69,8 +71,27 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
+    static void setAlarm(Context c, AlarmManager a, PendingIntent pi, long ms, boolean alarmClock) {
+        if (alarmClock && (Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms())) {
+            try {
+                Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent show = PendingIntent.getActivity(c, 199, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                a.setAlarmClock(new AlarmManager.AlarmClockInfo(ms, show), pi);
+                return;
+            } catch (SecurityException ignored) {
+                // Fallback abaixo.
+            }
+        }
+        setAlarm(a, pi, ms);
+    }
+
     @Override
     public void onReceive(Context c, Intent intent) {
+        if (intent == null) return;
+        if (AlarmRingService.ACTION_STOP.equals(intent.getAction())) {
+            AlarmRingService.stop(c);
+            return;
+        }
         int i = intent.getIntExtra("slot", -1);
         if (i < 0 || i > 3 || i == 1) return;
         Store s = new Store(c);
@@ -93,9 +114,13 @@ public class ReminderReceiver extends BroadcastReceiver {
         return existing != null && existing.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
+    static String postNotification(Context c, int slot, boolean test) {
+        return postNotification(c, slot, test, true);
+    }
+
     // Shared production and QA delivery path: same channel, icon, importance and tap behavior.
     // Test IDs and messages are separate from actual reminders.
-    static String postNotification(Context c, int slot, boolean test) {
+    static String postNotification(Context c, int slot, boolean test, boolean allowAlarm) {
         if (!DevTestPolicy.validSlot(slot) || slot == DevTestPolicy.LEAVE) return "Tipo de lembrete inválido.";
         channel(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -103,22 +128,54 @@ public class ReminderReceiver extends BroadcastReceiver {
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return "Bloqueado: permissão de notificação.";
         if (!nm.areNotificationsEnabled()) return "Bloqueado: notificações do aplicativo desativadas.";
         if (!channelEnabled(c)) return "Bloqueado: canal de lembretes desativado.";
-        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String title = slot == 2 ? "Seu intervalo terminou" : "Hora de bater o ponto";
+
+        Store s = new Store(c);
+        String baseTitle = slot == 2 ? "Seu intervalo terminou" : "Hora de bater o ponto";
+        String title = test ? "[TESTE] " + baseTitle : baseTitle;
         String message;
-        if (slot == 3 && !test) {
-            Store s = new Store(c);
+        if (test) {
+            message = Hours.LABELS[slot] + " • Simulação, nenhum ponto registrado.";
+        } else if (slot == 3) {
             LocalDate today = LocalDate.now();
             message = ReminderPolicy.exitMessage(s.read(today), s.dayTarget(today));
         } else {
             message = Hours.LABELS[slot] + " • Registre no sistema da empresa.";
         }
+
+        boolean useAlarm = allowAlarm && ReminderPolicy.shouldRingAlarm(slot, s.alarmSound());
+        if (useAlarm) {
+            if (AlarmRingService.start(c, slot, title, message, test)) {
+                return "Alarme sonoro iniciado. Toque em \"Parar alarme\" para silenciar.";
+            }
+            // Fallback se o Android bloquear serviço em segundo plano: notificação no canal com som de alarme.
+            Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification fallback = new Notification.Builder(c, AlarmRingService.CHANNEL_FALLBACK)
+                    .setSmallIcon(R.drawable.ic_clock)
+                    .setContentTitle(title)
+                    .setContentText(message)
+                    .setCategory(Notification.CATEGORY_ALARM)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .build();
+            try {
+                nm.notify(test ? DevTestPolicy.notificationId(slot) : 200 + slot, fallback);
+                return "Notificação com som de alarme enviada ao Android (alarme contínuo bloqueado em segundo plano; confira alarmes exatos).";
+            } catch (SecurityException e) {
+                return "Bloqueado: Android recusou a notificação.";
+            }
+        }
+
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent tap = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_clock)
-                .setContentTitle(test ? "[TESTE] " + title : title)
-                .setContentText(test ? Hours.LABELS[slot] + " • Simulação, nenhum ponto registrado." : message)
-                .setContentIntent(tap).setAutoCancel(true).build();
+                .setContentTitle(title)
+                .setContentText(message)
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build();
         try {
             nm.notify(test ? DevTestPolicy.notificationId(slot) : 200 + slot, n);
             return "Solicitação de notificação enviada ao Android. Confira a entrega na barra de notificações.";

@@ -284,6 +284,36 @@ final class SettingsScreen {
         ui.add(reminders, sw);
         ui.gap(reminders, 8);
 
+        Switch alarmSw = new Switch(ui.activity);
+        alarmSw.setText(R.string.alarm_sound_toggle);
+        alarmSw.setTextColor(pal.fg);
+        alarmSw.setMinimumHeight(ui.dim(R.dimen.lcs_touch_target));
+        alarmSw.setChecked(store.alarmSound());
+        alarmSw.setOnCheckedChangeListener((v, on) -> {
+            store.setAlarmSound(on);
+            if (!on) AlarmRingService.stop(ui.activity);
+            ReminderReceiver.scheduleAll(ui.activity);
+            host.refreshAll();
+        });
+        ui.add(reminders, alarmSw);
+        ui.add(reminders, ui.label("Toca o som de alarme do aparelho com vibração na Entrada, Retorno do almoço e Saída prevista até você tocar em Parar (limite de 60 s). Lançamentos de folga continuam como notificação.", 13, pal.muted, false));
+        ui.gap(reminders, 8);
+
+        if (store.alarmSound()) {
+            if (AlarmRingService.isRinging()) {
+                ui.wide(reminders, "Parar alarme", true, () -> {
+                    AlarmRingService.stop(ui.activity);
+                    host.refreshAll();
+                });
+            } else {
+                ui.wide(reminders, "Testar alarme sonoro", false, () -> {
+                    String status = ReminderReceiver.postNotification(ui.activity, 3, true);
+                    host.toast(status);
+                    host.refreshAll();
+                });
+            }
+        }
+
         h.notifStatusBadge = ui.permissionRow(reminders, "Permitir notificações", host::onRequestNotificationPermission);
         if (Build.VERSION.SDK_INT >= 31) {
             h.alarmStatusBadge = ui.permissionRow(reminders, "Configurar alarmes exatos", () -> {
@@ -296,7 +326,7 @@ final class SettingsScreen {
             });
         }
         host.onRefreshPermissions();
-        ui.add(reminders, ui.label("Sem permissão de alarmes exatos, os lembretes podem atrasar. O Android também pode restringir avisos em segundo plano.", 13, pal.muted, false));
+        ui.add(reminders, ui.label("Permite ao Android disparar lembretes e alarmes no minuto exato, mesmo com a tela bloqueada. Sem essa permissão, os avisos podem atrasar.", 13, pal.muted, false));
     }
 
     private static void privacySettings(UiKit ui, LinearLayout body, Host host) {
